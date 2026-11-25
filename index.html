@@ -286,7 +286,7 @@ const VENDORS_YONGHE=[
   {n:'蒜苗',u:'kg',type:'trig',th:0,cmp:'le',oq:'0.3 kg',tds:1,rule:'庫存歸零 → 叫0.3kg(兩天量不變)'},
   {n:'大辣椒',u:'kg',type:'trig',th:0,cmp:'le',oq:'0.1 kg',tds:1,rule:'庫存歸零 → 叫0.1kg(兩天量不變)'},
   {n:'檸檬',u:'顆',type:'trig',th:1,cmp:'lt',oq:'2 顆',tds:1,rule:'低於1顆 → 叫2顆(兩天量不變)'},
-  {n:'蒜碎',u:'包',type:'trig',th:2,cmp:'lt',oq:'2 包',oqTwo:'3 包',rule:'低於2包 → 叫2包(兩天量叫3包)'},
+  {n:'蒜碎',u:'包',type:'par',par:2,parTwo:3,rule:'兩天量補到3包'},
   {n:'精靈菇',u:'kg',type:'trig',th:0.6,cmp:'lt',oq:'1 kg',tds:1,rule:'低於0.6kg → 叫1kg(兩天量不變)'},
   {n:'蛤蜊',u:'袋',type:'par',par:2,parTwo:3,rule:'兩天量補到3袋'},
   {n:'小紅高',u:'顆',type:'trig',th:0.6,cmp:'lt',oq:'1 顆',tds:1,rule:'低於0.6顆 → 叫1顆(兩天量不變)'},
@@ -505,7 +505,7 @@ function vegMode(v,from){
  if(d1.getDay()===6||isRed(d1))return{mode:'holiday',day:d1};
  return{mode:'normal'};
 }
-// 兩天叫貨量:店家指定 oqTwo(例:蒜碎兩天量叫 3 包)> 註明「兩天數量不用改」(tds)> 預設 ×2
+// 兩天叫貨量:店家指定 oqTwo(例:平日叫 2 包、兩天量叫 3 包;2026-11-25 蒜碎改補到滿後永和暫無品項使用,機制保留)> 註明「兩天數量不用改」(tds)> 預設 ×2
 function twoOq(it){return it.oqTwo||(it.tds?it.oq:dblQty(it.oq));}
 function dblQty(q){const m=String(q).match(/^([\d.]+)\s*(.*)$/);return m?(Math.round(Number(m[1])*20)/10)+' '+m[2]:q;}
 function vegNote(v,from){ // 畫面/提醒用一句話;平日回空字串
