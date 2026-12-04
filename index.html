@@ -339,6 +339,18 @@ const STORE=STORE_ID?STORES[STORE_ID]:null;
 const VENDORS=STORE?STORE.vendors:VENDORS_YONGHE; // 未選店時僅供初始化,畫面會先跳選店
 const STORE_NAME=STORE?STORE.name:'';
 const SKEY=STORE_ID?'pmcount-'+STORE_ID+'-':'pmcount-';
+const VEG_NAME=(VENDORS.find(v=>v.veg)||{}).name||'津華'; // 菜商在這家店的顯示名稱(永和/永春/東湖=津華;土城 2026-12-04 起=金莎),教學與頁尾用
+// 規則版本=這家店所有品項 chg 的最大值(chg=該品項換了庫存單位或輸入方式的日期,寫法 YYYY-MM-DD;同一天第二次改寫 YYYY-MM-DD.2)。
+// 由頁面自己算,不靠資料檔另外帶:永和的資料寫在本檔,日後品項加 chg 也一樣適用。沒有任何 chg 的店=空字串。
+const RULES_VER=VENDORS.reduce((m,v)=>v.items.reduce((a,it)=>it.chg&&String(it.chg)>a?String(it.chg):a,m),'');
+// 換單位/換輸入方式的提醒標籤:從改版日起顯示 7 天(每家廠商至少會在自己的點貨日看到一次),其餘回空字串
+function chgTag(it,d){
+ const m=it&&it.chg?String(it.chg).match(/^(\d{4})-(\d{2})-(\d{2})/):null;if(!m)return '';
+ d=d||today;
+ const c=new Date(+m[1],+m[2]-1,+m[3]);
+ const diff=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-c)/86400000);
+ return diff>=0&&diff<7?(c.getMonth()+1)+'/'+c.getDate()+' 更新,請照紅字單位數':'';
+}
 // 臨時休日期格式防呆(UX A14):'2026/10/5'、'2026-10-5' 自動轉 'YYYY-MM-DD',轉不了就剔除
 function normDateStr(s){const m=String(s).trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
  return m?m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0'):null;}
@@ -387,6 +399,7 @@ const isWeekendOrRed=()=>S.holiday||tomorrow()===0||tomorrow()===6; // 綠長春
 VENDORS.forEach(v=>{S.data[v.id]=v.items.map(()=>({stock:null,on:false,qty:''}))});
 // 當天存檔照「品名」對回目前清單(2026-11-03):廠商要求刪改品項後,點到一半的數字不會錯位到隔壁品項。
 // 新存檔帶 names;舊存檔沒有 names 時改用快照 snap 的品名;兩者都沒有才照順序(最舊的格式)。
+const CLEARED=[]; // 這次開頁因為「換單位/換輸入方式」被清掉、而且原本有填東西的品項名(頁面底部提示用)
 function restoreDay(saved){
  const blank=()=>({stock:null,on:false,qty:''});
  VENDORS.forEach(v=>{
@@ -403,6 +416,17 @@ function restoreDay(saved){
     S.data[v.id]=cur.map(n=>m[n]||blank());
    }else if(Array.isArray(arr)){S.data[v.id]=arr;}
   }catch(e){if(Array.isArray(arr))S.data[v.id]=arr;} // 單一廠商存檔格式壞掉:只退回照順序,不拖累其他廠商
+  // 規則改版當天(2026-12-04):品項若在「這份存檔之後」換了庫存單位或輸入方式(資料上的 chg=改版日),
+  // 存檔裡的舊數字不能沿用(例:原本數「箱」填 0.5,現在數「罐」;原本是開關,現在要數庫存)→ 清空請店員重新數。
+  // 存檔會記下當時的規則版本 rv;rv 比品項的 chg 舊(或沒有 rv)才清,所以重新數過的不會再被清掉。
+  // rv 只認「YYYY-MM-DD 開頭的字串」;其他怪值一律當成沒有版本(寧可多清一次,不可把舊單位的數字留下來)
+  const rv=(typeof saved.rv==='string'&&/^\d{4}-\d{2}-\d{2}/.test(saved.rv))?saved.rv:'';const now=S.data[v.id];
+  if(Array.isArray(now))v.items.forEach((it,i)=>{
+   if(!(it.chg&&String(it.chg)>rv&&now[i]))return;
+   const e=now[i];
+   if((e.stock!==null&&e.stock!==undefined&&String(e.stock).trim()!=='')||e.on)CLEARED.push(it.n); // 原本有填東西的才列進頁面提示
+   now[i]=blank();
+  });
  });
 }
 try{let saved=JSON.parse(localStorage.getItem(SKEY+today.toDateString()));
@@ -430,6 +454,7 @@ function buildSnap(){
 function save(){
  try{
   localStorage.setItem(SKEY+today.toDateString(),JSON.stringify({person:S.person,holiday:S.holiday,data:S.data,names:Object.fromEntries(VENDORS.map(v=>[v.id,v.items.map(it=>it.n)])),snap:buildSnap(),
+   rv:RULES_VER, // 存檔當下的規則版本(這家店最近一次換單位/換輸入方式的日期);restoreDay 用它判斷舊數字能不能沿用
    qm:Object.fromEntries(VENDORS.filter(x=>x.veg).map(x=>[x.id,qtyMode(x)]))}));
   SAVE_FAIL=false;
  }catch(e){SAVE_FAIL=true;} // 存不進去要讓人知道(頁首紅條,UX A3)
@@ -469,8 +494,12 @@ function calcQty(it,stock,qm){
   return need>0?{text:need+' '+it.u,order:true}:{text:'不用叫',order:false};
  }
  if(it.type==='trig'){
-  const hit=it.cmp==='le'?s<=it.th:s<it.th;
-  const oq=qm==='two'?twoOq(it):it.oq; // 兩天量:門檻不變;叫貨量見 twoOq
+  // 假日量(2026-12-04 土城):碰到門檻也能設假日門檻 thHoliday、假日叫貨量 oqHoliday
+  // (例:斜管假日叫 2 袋、龍蝦醬假日低於 1.5 罐就叫);沒設的品項假日照平日算
+  const hol=qm==='holiday';
+  const th=hol&&it.thHoliday!=null?it.thHoliday:it.th;
+  const hit=it.cmp==='le'?s<=th:s<th;
+  const oq=qm==='two'?twoOq(it):(hol&&it.oqHoliday)?it.oqHoliday:it.oq; // 兩天量:門檻不變;叫貨量見 twoOq
   return hit?{text:oq,order:true}:{text:'不用叫',order:false};
  }
  return null;
@@ -508,9 +537,15 @@ function vegMode(v,from){
 // 兩天叫貨量:店家指定 oqTwo(例:平日叫 2 包、兩天量叫 3 包;2026-11-25 蒜碎改補到滿後永和暫無品項使用,機制保留)> 註明「兩天數量不用改」(tds)> 預設 ×2
 function twoOq(it){return it.oqTwo||(it.tds?it.oq:dblQty(it.oq));}
 function dblQty(q){const m=String(q).match(/^([\d.]+)\s*(.*)$/);return m?(Math.round(Number(m[1])*20)/10)+' '+m[2]:q;}
+// 碰到門檻的假日說明(畫面輔助行用):只有設了假日門檻或假日叫貨量的品項才有,其餘回空字串
+function holTrig(it){
+ if(it.type!=='trig'||(it.thHoliday==null&&!it.oqHoliday))return '';
+ const th=it.thHoliday!=null?it.thHoliday:it.th;
+ return (it.cmp==='le'?'剩 '+th+' '+it.u+'(含)以下':'低於 '+th+' '+it.u)+'叫 '+(it.oqHoliday||it.oq);
+}
 function vegNote(v,from){ // 畫面/提醒用一句話;平日回空字串
  const w=vegMode(v,from);const dd=d=>md(d)+'('+DOW[d.getDay()]+')';
- if(w.mode==='none')return '明天 '+dd(w.rest)+' 菜商休,今天不點津華';
+ if(w.mode==='none')return '明天 '+dd(w.rest)+' 菜商休,今天不點'+(v.name||'津華'); // 菜商名稱跟著各店資料走(土城 2026-12-04 起叫金莎)
  if(w.mode==='two')return dd(w.rest)+' 菜商休 → 今天叫兩天量(撐 '+md(w.cover)+'、'+md(w.rest)+')';
  if(w.mode==='multi')return dd(w.rest)+' 起菜商連休超過兩天,系統只算兩天量,請人工加量';
  if(w.mode==='holiday'){ // 假日量品項與數字跟著各店資料走(各店杏鮑菇假日量不同);沒有假日量品項的店不提醒
@@ -645,7 +680,7 @@ function renderFeedback(){
  let draft='';try{draft=localStorage.getItem(SKEY+'fbdraft')||''}catch(e){}
  app.innerHTML='<div class="vhead"><button class="back" id="bk">‹ 首頁</button><div><div class="t">系統問題與反饋紀錄</div><div class="d">覺得怪怪的、有建議都寫下來;送出後會<b>自動回傳給管理員</b></div></div></div>'+
   '<main><div class="card" style="display:flex;flex-direction:column;gap:10px">'+
-  '<textarea id="fbtext" class="fbta" placeholder="例:津華 24 號九層塔的應叫怪怪的 / 希望字再大一點…">'+esc(draft)+'</textarea>'+
+  '<textarea id="fbtext" class="fbta" placeholder="例:'+esc(VEG_NAME)+' 24 號九層塔的應叫怪怪的 / 希望字再大一點…">'+esc(draft)+'</textarea>'+
   '<button class="cta" id="fbadd" style="padding:12px">送出</button></div>'+
   (items||'<div class="card empty">還沒有任何紀錄,發現問題就寫下來吧</div>')+'</main>';
  document.getElementById('bk').onclick=()=>{S.view='home';render();window.scrollTo(0,0)};
@@ -684,6 +719,13 @@ setInterval(()=>{
   document.body.appendChild(b);
  }
 },30000);
+// 換單位當天:先前填的數字被清空時,頁面底部提示一句(點一下關閉);被清的品項上另有標籤,該廠商的進度也會退回「尚未點完」
+if(CLEARED.length){
+ const b=document.createElement('div');b.id='chgwarn';b.className='newday';b.style.background='var(--warn)';b.style.color='#fff';
+ b.textContent='⚠ 規則更新:'+CLEARED.length+' 項換了數法,先前填的已清空,請重新數('+CLEARED.slice(0,4).join('、')+(CLEARED.length>4?'…':'')+')。點此關閉';
+ b.onclick=()=>b.remove();
+ document.body.appendChild(b);
+}
 // 同手機開兩個分頁同時點貨會互相覆蓋(UX A10):偵測到就警告
 window.addEventListener('storage',e=>{
  if(e&&e.key===SKEY+today.toDateString()&&!document.getElementById('dupwarn')){
@@ -747,12 +789,12 @@ function renderHome(){
   '<li>這家點完按下面的按鈕回首頁,換下一家。</li>'+
   '<li>全部點完 → 按紅色大按鈕<b>「產生今日叫貨訊息」</b>→ 一家一則,按「複製」貼到那家廠商的 LINE 群組。</li>'+
   '<li>看到 <b>⚠ 橘色提醒</b> = 下次點貨日碰到連假、那天不能叫 → <b>今天要多叫一點</b>,撐到提醒寫的日期。</li>'+
-  '<li>津華看到 <b>🥬 提醒</b>:菜商後天休 → 系統自動改<b>兩天量</b>(各品項照店裡設定的兩天量;沒特別設定的是補到滿 ×2、碰到門檻的叫貨量 ×2),照「應叫」叫就好;明天菜商休 → 今天不用點津華。</li>'+
+  '<li>'+esc(VEG_NAME)+'看到 <b>🥬 提醒</b>:菜商後天休 → 系統自動改<b>兩天量</b>(各品項照店裡設定的兩天量;沒特別設定的是補到滿 ×2、碰到門檻的叫貨量 ×2),照「應叫」叫就好;明天菜商休 → 今天不用點'+esc(VEG_NAME)+'。</li>'+
   '<li>想查之前點過什麼:首頁最下面「📒 每日點貨紀錄」。</li>'+
   '</ol><div class="gtip">小提醒:這是測試版,輸入的資料<b>只存在你自己的手機</b>,別人看不到你點的、你也看不到別人的。正式系統上線後才會同步。</div></div></details>'+
   '<button class="ghost" id="tofb">🛠 系統問題與反饋紀錄</button>'+
   '<button class="ghost" id="tohist">📒 每日點貨紀錄</button>'+
-  '</main><footer>雛形說明:各店規則來自各店主管填寫定稿。行程規則:每家廠商固定點貨日、隔天送達;<b>國定假日照常點貨</b>(2026-10-04 拍板);廠商連假有休會提前登記,系統自動停點並在前一次點貨提醒多備。津華依菜商休假自動切換平日/假日/兩天量。輸入只存在這支手機,還沒連資料庫。'+calExpiryNote()+'</footer>';
+  '</main><footer>雛形說明:各店規則來自各店主管填寫定稿。行程規則:每家廠商固定點貨日、隔天送達;<b>國定假日照常點貨</b>(2026-10-04 拍板);廠商連假有休會提前登記,系統自動停點並在前一次點貨提醒多備。'+esc(VEG_NAME)+'依菜商休假自動切換平日/假日/兩天量。輸入只存在這支手機,還沒連資料庫。'+calExpiryNote()+'</footer>';
  const cs=document.getElementById('chstore');if(cs)cs.onclick=()=>{try{localStorage.removeItem('pmcount-store')}catch(e){};location.hash='';location.reload()};
  document.getElementById('pname').oninput=e=>{S.person=e.target.value;save()};
  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{S.person=b.dataset.p;render()});
@@ -765,10 +807,12 @@ function renderVendor(){
  const v=VENDORS.find(x=>x.id===S.vid);const st=S.data[v.id];const p=vendorProgress(v);const qm=qtyMode(v);
  const items=v.items.map((it,i)=>{
   const tag=it.type==='par'?'<span class="tag t-par">補到滿</span>':it.type==='trig'?'<span class="tag t-trig">碰到門檻</span>':'<span class="tag t-spec">特殊</span>';
-  const pend=it.pend?' <span class="tag t-pend">'+esc(it.pend)+'</span>':'';
+  const pend=(it.pend?' <span class="tag t-pend">'+esc(it.pend)+'</span>':'')
+   +(chgTag(it)?' <span class="tag t-pend">'+esc(chgTag(it))+'</span>':''); // 換單位/換輸入方式:改版日起提醒 7 天
   const parNow=parFor(it,qm);
-  const rule=it.type==='par'?((qm==='two'?'今天兩天量:補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
-   :esc(it.rule||'')+(it.type==='trig'&&qm==='two'&&twoOq(it)!==it.oq?' → 今天兩天量:叫 '+esc(twoOq(it)):'');
+  const rule=it.type==='par'?((qm==='two'?'今天兩天量:補到 ':(qm==='holiday'&&it.parHoliday)?'今天假日量:補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
+   :esc(it.rule||'')+(it.type==='trig'&&qm==='two'&&twoOq(it)!==it.oq?' → 今天兩天量:叫 '+esc(twoOq(it)):'')
+    +(qm==='holiday'&&holTrig(it)?' → 今天假日量:'+esc(holTrig(it)):'');
   let mid;
   if(it.type==='spec'){
    mid='<div class="sw"><button data-sw="'+i+'" class="'+(st[i].on?'on':'')+'"></button><span>'+(st[i].on?'要叫':'不叫')+'</span></div>'+
