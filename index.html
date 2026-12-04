@@ -98,6 +98,9 @@ h2{font-size:14px;letter-spacing:.12em;color:var(--sub);font-weight:700;margin:6
 .guide[open] summary::after{transform:rotate(180deg)}
 .guide .gbody{padding:0 16px 14px;border-top:1px solid var(--line)}
 .guide ol{margin:10px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:9px}
+/* 今天不用數的品項(摺疊;品項自己的清點日不含今天) */
+.offday summary{font-size:14px;color:var(--sub)}
+.offday .offbody{padding:12px;border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;gap:12px}
 .guide li{font-size:14.5px;line-height:1.6}
 .guide li b{color:var(--accent)}
 .guide .gtip{margin-top:12px;font-size:13px;color:var(--sub);background:var(--bg);border-radius:8px;padding:9px 12px;line-height:1.6}
@@ -509,6 +512,22 @@ function isOrderDay(v){ // 固定點貨日(2026-08-29 店家確認);見紅休廠
  if(v.veg&&vegMode(v).mode==='none')return false; // 明天菜商休 → 今天不點
  return v.days.includes(today.getDay());
 }
+// 品項自己的清點日(2026-12-04 土城·寶綠:整家週日、週四點貨,但只有 802扁碗、PP165硬蓋 兩天都數,其餘只在週日數)。
+// 品項寫 days(0=週日)=只在這幾天清點;沒寫=廠商每個點貨日都數。
+// 廠商今天不是點貨日(整家標「今日不用點(可照點)」)時不分,全部照常列出。
+// 這裡看的是廠商的「固定點貨日」(days),不看紅字停點、菜商不點(目前沒有見紅休的廠商,菜商也不能寫品項清點日;日後若有,這裡要改看 isOrderDay)。
+function itemDue(v,it,d){const w=(d||today).getDay();return !Array.isArray(it.days)||!v.days.includes(w)||it.days.includes(w);}
+function dueDaysText(it){return Array.isArray(it.days)?it.days.map(x=>'週'+DOW[x]).join('、'):'';}
+// 廠商頁怎麼排:due=今天要數的品項索引、off=今天不用數的(收進摺疊區)、label=摺疊區標題、
+// filled=摺疊區裡已經有填東西的項數(有填就預設展開並寫在標題上,重開頁後才看得出裡面有要叫的)
+function offSplit(v){
+ const st=S.data[v.id]||[];const due=[],off=[];
+ v.items.forEach((it,i)=>(itemDue(v,it)?due:off).push(i));
+ const days=[...new Set(off.map(i=>dueDaysText(v.items[i])))];
+ const filled=off.filter(i=>{const e=st[i];return !!e&&(!!e.on||(e.stock!==null&&e.stock!==undefined&&String(e.stock).trim()!==''));}).length;
+ const label=off.length?'其他 '+off.length+' 項今天不用數'+(days.length===1?'('+days[0]+'才數)':'')+(filled?',其中 '+filled+' 項有填':',要叫再點開'):'';
+ return{due,off,label,filled};
+}
 function nextOrderDate(v,from){ // from 之後(不含當天)最近的一個排程點貨日
  for(let i=1;i<=21;i++){const d=addDays(from,i);if(v.days.includes(d.getDay()))return d;}
  return null;
@@ -555,13 +574,14 @@ function vegNote(v,from){ // 畫面/提醒用一句話;平日回空字串
  return '';
 }
 function vendorProgress(v){
- const st=S.data[v.id];let done=0,orders=0;
+ const st=S.data[v.id];let done=0,orders=0,bad=0;
  v.items.forEach((it,i)=>{
   if(it.type==='spec'){if(st[i].on)orders++;return;} // spec 不計入 done(total 也沒它,口徑一致,UX A17)
-  const r=calcItem(it,st[i],v);
-  if(r&&!r.invalid){done++;if(r.order)orders++;} // 無效輸入不算點完
+  const r=calcItem(it,st[i],v);const due=itemDue(v,it);
+  if(r&&r.invalid&&!due)bad++; // 今天不用數、卻填了看不懂的字:算進分母,這家就不會顯示「點完」(跟今天要數的品項同一個口徑)
+  if(r&&!r.invalid){if(due)done++;if(r.order)orders++;} // 無效輸入不算點完;今天不用數的品項不算進度(有填的照樣會叫)
  });
- return{done,total:v.items.filter(it=>it.type!=='spec').length,orders};
+ return{done,total:v.items.filter(it=>it.type!=='spec'&&itemDue(v,it)).length+bad,orders};
 }
 function vendorMsg(v){
  const st=S.data[v.id];const lines=[];
@@ -805,12 +825,13 @@ function renderHome(){
 }
 function renderVendor(){
  const v=VENDORS.find(x=>x.id===S.vid);const st=S.data[v.id];const p=vendorProgress(v);const qm=qtyMode(v);
- const items=v.items.map((it,i)=>{
+ const card=(it,i)=>{
   const tag=it.type==='par'?'<span class="tag t-par">補到滿</span>':it.type==='trig'?'<span class="tag t-trig">碰到門檻</span>':'<span class="tag t-spec">特殊</span>';
   const pend=(it.pend?' <span class="tag t-pend">'+esc(it.pend)+'</span>':'')
-   +(chgTag(it)?' <span class="tag t-pend">'+esc(chgTag(it))+'</span>':''); // 換單位/換輸入方式:改版日起提醒 7 天
+   +(chgTag(it)?' <span class="tag t-pend">'+esc(chgTag(it))+'</span>':'') // 換單位/換輸入方式:改版日起提醒 7 天
+   +(itemDue(v,it)?'':' <span class="tag t-pend">'+esc(dueDaysText(it))+'才數</span>'); // 今天不用數的品項(在摺疊區裡)
   const parNow=parFor(it,qm);
-  const rule=it.type==='par'?((qm==='two'?'今天兩天量:補到 ':(qm==='holiday'&&it.parHoliday)?'今天假日量:補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
+  const rule=it.type==='par'?((qm==='two'?'今天兩天量:補到 ':(qm==='holiday'&&it.parHoliday)?'今天假日量:補到 ':Array.isArray(it.days)?'補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
    :esc(it.rule||'')+(it.type==='trig'&&qm==='two'&&twoOq(it)!==it.oq?' → 今天兩天量:叫 '+esc(twoOq(it)):'')
     +(qm==='holiday'&&holTrig(it)?' → 今天假日量:'+esc(holTrig(it)):'');
   let mid;
@@ -831,7 +852,12 @@ function renderVendor(){
   return '<div class="item"><div class="itop"><div class="row1"><span class="iname"><i class="inum">'+(i+1)+'</i>'+esc(it.n)+'</span>'+nameUnit+'</div>'+
    '<div class="irow2">'+mid+'</div></div>'+
    '<div class="irule">'+tag+(rule?'<span>'+rule+'</span>':'')+pend+'</div></div>';
- }).join('');
+ };
+ // 今天不用數的品項(品項自己的清點日不含今天)收進摺疊區,畫面上只留今天要數的;臨時要叫可以點開照填(編號不變)
+ const sp=offSplit(v);
+ const items=sp.due.map(i=>card(v.items[i],i)).join('')+
+  (sp.off.length?'<details class="guide offday" id="offday"'+((S.offOpen===v.id||sp.filled)?' open':'')+'><summary>'+esc(sp.label)+'</summary>'
+   +'<div class="offbody">'+sp.off.map(i=>card(v.items[i],i)).join('')+'</div></details>':'');
  const vw=isOrderDay(v)?holidayWarn(v):null;
  app.innerHTML='<div class="vhead"><button class="back" id="bk">‹ 首頁</button><div><div class="t">'+v.name+'</div><div class="d"><span id="vprog">已點 '+p.done+'/'+p.total+'</span> · '+esc(v.note)+(isOrderDay(v)?'':' · 今天不用點,可照點')+'</div>'+
   (vw?'<div class="vwarn">⚠ 下次點貨日 '+md(vw.skip)+' 遇'+esc(vw.name)+'停點,這次請多備'+(vw.resume?'到 '+md(vw.resume):'')+'</div>':'')+
@@ -839,6 +865,7 @@ function renderVendor(){
   '<main><div class="note">庫存照輸入格<b style="color:var(--accent)">紅字單位</b>數;可填小數:半=0.5、三分之一=0.3</div>'+items+'</main>'+
   '<div class="bottom"><button class="cta" id="dn">這家點完了,回首頁</button></div>';
  document.getElementById('bk').onclick=document.getElementById('dn').onclick=()=>{S.view='home';render();window.scrollTo(0,0)};
+ const od=document.getElementById('offday');if(od)od.ontoggle=()=>{S.offOpen=od.open?v.id:null}; // 展開狀態只記在記憶體:按 ＋/− 重畫時不會自己收回去
  const mark=i=>{st[i].by=(S.person||'').trim()}; // 每一筆記下是誰輸入的(多人輪流點時換名字即可)
  app.querySelectorAll('[data-s]').forEach(inp=>inp.oninput=()=>{const i=+inp.dataset.s;st[i].stock=inp.value===''?null:inp.value;mark(i);refreshVendor()});
  // kg 品項步進 0.1(蒜片常備才 0.3,±1 太粗,UX A20b);看不懂的輸入當 0 起跳
