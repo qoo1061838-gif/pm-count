@@ -447,7 +447,7 @@ function buildSnap(){
    const e=S.data[v.id][i];if(!e)return;
    if(it.type==='spec'){if(e.on)rows.push({n:it.n,spec:1,qty:e.qty||it.oq||'?',by:e.by||''});return;}
    if(e.stock===null||String(e.stock).trim()==='')return;
-   const r=calcQty(it,e.stock,qtyMode(v));
+   const r=calcQty(it,e.stock,itemQm(it,qtyMode(v)));
    rows.push({n:it.n,stock:String(e.stock),res:r?(r.invalid?'輸入看不懂':(r.order?'叫 '+r.text:'不用叫')):'—',ord:r&&r.order&&!r.invalid?1:0,by:e.by||''});
   });
   if(rows.length)o[v.id]={name:v.name,rows};
@@ -479,7 +479,11 @@ function qtyMode(v){ // 這家今天用哪一種量:normal / holiday / two
  return isWeekendOrRed()?'holiday':'normal';
 }
 function parFor(it,qm){return qm==='two'?(it.parTwo!=null?it.parTwo:it.par*2):(qm==='holiday'&&it.parHoliday)?it.parHoliday:it.par;}
-function calcItem(it,st,v){return calcQty(it,st.stock,qtyMode(v));}
+// 品項自己的兩天量日(2026-12-05 土城·金莎:週四不送貨,週二點的貨要撐週三、週四;店家回覆整家照平日量,只有大陸妹、蘿蔓用兩天量)。
+// 品項寫 twoDow(0=週日)=在這幾個星期點貨時,這一項用兩天量;沒寫=跟著整家當天的量。整家那天本來就是兩天量時不變。
+function itemQm(it,qm,d){return (it&&Array.isArray(it.twoDow)&&it.twoDow.includes((d||today).getDay()))?'two':qm;}
+function twoDowNames(v,d){const w=(d||today).getDay();return v.items.filter(i=>Array.isArray(i.twoDow)&&i.twoDow.includes(w)).map(i=>i.n);} // 今天「只有這幾項」用兩天量的品名
+function calcItem(it,st,v){return calcQty(it,st.stock,itemQm(it,qtyMode(v)));}
 function calcQty(it,stock,qm){
  if(stock===null)return null;
  const t=String(stock).trim(); if(t==='')return null; // 貼上空白≠庫存0(UX A4)
@@ -567,11 +571,14 @@ function vegNote(v,from){ // 畫面/提醒用一句話;平日回空字串
  if(w.mode==='none')return '明天 '+dd(w.rest)+' 菜商休,今天不點'+(v.name||'津華'); // 菜商名稱跟著各店資料走(土城 2026-12-04 起叫金莎)
  if(w.mode==='two')return dd(w.rest)+' 菜商休 → 今天叫兩天量(撐 '+md(w.cover)+'、'+md(w.rest)+')';
  if(w.mode==='multi')return dd(w.rest)+' 起菜商連休超過兩天,系統只算兩天量,請人工加量';
+ // 整家照平日(或假日)量的日子,若有品項自己的兩天量日(twoDow)落在今天 → 提醒是哪幾項(土城金莎週二:大陸妹、蘿蔓)
+ const tw=twoDowNames(v,from);const tn=tw.length?'今天 '+tw.join('、')+' 用兩天量':'';const rest='(其他品項照常)';
  if(w.mode==='holiday'){ // 假日量品項與數字跟著各店資料走(各店杏鮑菇假日量不同);沒有假日量品項的店不提醒
-  const hs=v.items.filter(i=>i.type==='par'&&i.parHoliday!=null&&i.parHoliday!==i.par).map(i=>i.n+'用假日量 '+i.parHoliday+i.u);
-  return hs.length?'明天 '+dd(w.day)+(isRed(w.day)?RED[ymd(w.day)]:'')+' 到貨 → '+hs.join('、'):'';
+  const hs=v.items.filter(i=>i.type==='par'&&i.parHoliday!=null&&i.parHoliday!==i.par&&!tw.includes(i.n)).map(i=>i.n+'用假日量 '+i.parHoliday+i.u);
+  // 同一天又有品項用假日量時,不寫「其他品項照常」(用假日量的那幾項不是照常)
+  return [hs.length?'明天 '+dd(w.day)+(isRed(w.day)?RED[ymd(w.day)]:'')+' 到貨 → '+hs.join('、'):'',tn&&!hs.length?tn+rest:tn].filter(Boolean).join(';');
  }
- return '';
+ return tn?tn+rest:'';
 }
 function vendorProgress(v){
  const st=S.data[v.id];let done=0,orders=0,bad=0;
@@ -824,8 +831,9 @@ function renderHome(){
  document.getElementById('tohist').onclick=()=>{S.view='history';render();window.scrollTo(0,0)};
 }
 function renderVendor(){
- const v=VENDORS.find(x=>x.id===S.vid);const st=S.data[v.id];const p=vendorProgress(v);const qm=qtyMode(v);
+ const v=VENDORS.find(x=>x.id===S.vid);const st=S.data[v.id];const p=vendorProgress(v);const vqm=qtyMode(v); // 整家今天用的量
  const card=(it,i)=>{
+  const qm=itemQm(it,vqm); // 這一項今天用的量(品項有自己的兩天量日時,那幾天用兩天量;2026-12-05)
   const tag=it.type==='par'?'<span class="tag t-par">補到滿</span>':it.type==='trig'?'<span class="tag t-trig">碰到門檻</span>':'<span class="tag t-spec">特殊</span>';
   const pend=(it.pend?' <span class="tag t-pend">'+esc(it.pend)+'</span>':'')
    +(chgTag(it)?' <span class="tag t-pend">'+esc(chgTag(it))+'</span>':'') // 換單位/換輸入方式:改版日起提醒 7 天
