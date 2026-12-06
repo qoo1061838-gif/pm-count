@@ -268,8 +268,23 @@ const VENDORS_YONGHE=[
   {n:'Tabasco',u:'罐',type:'trig',th:0.5,cmp:'lt',oq:'1 罐',rule:'低於0.5罐才叫'},
   {n:'雙色起士絲',u:'包',type:'par',par:4},
  ]},
- // restDates=菜商「臨時休」日期(如某幾個週四、或菜商有休的紅字日),Ya Chen 提前告知後加進來,格式 'YYYY-MM-DD'
- {id:'jin',name:'津華',days:[1,2,3,4,5,6],red:false,veg:true,restDow:[1],restDates:[],note:'點貨日:週一~週六(菜商固定週一休;紅字照點)',items:[
+ // restDates=菜商公休日期,格式 'YYYY-MM-DD'。2027 全年照津華「116年度市場公休日期表」登記 100 天(老闆 2026-12-06 傳照片;
+ // 單一來源 docs/rules/vendor_rest_dates.json,分店由 build 套用,正式系統 web/src/data/vendors.ts 同一份,測試核對三處一致)。
+ // 照表原樣含週一;8/16(一)表上沒圈,固定週一休照算(寧可多備)。2026 年沒有表,維持只固定週一休。
+ {id:'jin',name:'津華',days:[1,2,3,4,5,6],red:false,veg:true,restDow:[1],restDates:[
+  '2027-01-04','2027-01-07','2027-01-11','2027-01-14','2027-01-18','2027-01-21','2027-01-25',
+  '2027-02-01','2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-02-10','2027-02-14','2027-02-15','2027-02-21','2027-02-22',
+  '2027-03-01','2027-03-04','2027-03-08','2027-03-11','2027-03-15','2027-03-18','2027-03-22','2027-03-25','2027-03-29',
+  '2027-04-01','2027-04-05','2027-04-06','2027-04-12','2027-04-15','2027-04-19','2027-04-22','2027-04-26',
+  '2027-05-03','2027-05-06','2027-05-10','2027-05-13','2027-05-17','2027-05-20','2027-05-24','2027-05-31',
+  '2027-06-03','2027-06-07','2027-06-10','2027-06-11','2027-06-14','2027-06-17','2027-06-21','2027-06-24','2027-06-28',
+  '2027-07-01','2027-07-05','2027-07-08','2027-07-12','2027-07-15','2027-07-19','2027-07-22','2027-07-26',
+  '2027-08-02','2027-08-05','2027-08-09','2027-08-12','2027-08-17','2027-08-18','2027-08-23','2027-08-26','2027-08-30',
+  '2027-09-02','2027-09-06','2027-09-09','2027-09-13','2027-09-16','2027-09-17','2027-09-20','2027-09-23','2027-09-27',
+  '2027-10-04','2027-10-07','2027-10-11','2027-10-18','2027-10-21','2027-10-25',
+  '2027-11-01','2027-11-04','2027-11-08','2027-11-11','2027-11-15','2027-11-18','2027-11-22','2027-11-25','2027-11-29',
+  '2027-12-02','2027-12-06','2027-12-09','2027-12-13','2027-12-16','2027-12-20','2027-12-23','2027-12-27',
+ ],note:'點貨日:週一~週六(菜商固定週一休,其他公休日照津華公休表;紅字照點)',items:[
   {n:'紅椒',u:'顆',type:'par',par:2,parTwo:3,rule:'兩天量補到3顆'},
   {n:'黃椒',u:'顆',type:'par',par:2,parTwo:3,rule:'兩天量補到3顆'},
   {n:'玉米筍',u:'盒',type:'par',par:8,parTwo:12,rule:'兩天量補到12盒'},
@@ -388,7 +403,12 @@ function nextRed(from){ // 下一個紅字日(含天數);行事曆沒資料回 n
 function calExpiryNote(){ // 行事曆快用完時提醒更新,避免隔年連假邏輯靜默失效(UX A20d)
  const keys=Object.keys(RED).sort();const last=keys[keys.length-1];
  const diff=(new Date(last)-today)/86400000;
- return diff<45?'<br><b style="color:var(--warn)">⚠ 紅字行事曆資料只到 '+last+',請通知管理員更新下一年度行事曆。</b>':'';
+ let s=diff<45?'<br><b style="color:var(--warn)">⚠ 紅字行事曆資料只到 '+last+',請通知管理員更新下一年度行事曆。</b>':'';
+ // 菜商公休表快用完也提醒(2026-12-06 起登記津華 2027 公休表;換年度要把新表拍給管理員)
+ const vg=VENDORS.find(v=>v.veg&&v.restDates&&v.restDates.length);
+ if(vg){const lr=vg.restDates.slice().sort().pop();
+  if((new Date(lr)-today)/86400000<45)s+='<br><b style="color:var(--warn)">⚠ '+vg.name+'公休表只登到 '+lr+',請把下一年度的公休表拍給管理員登記。</b>';}
+ return s;
 }
 
 // ---------- 狀態 ----------
@@ -549,6 +569,38 @@ function holidayWarn(v,from){
 // none=明天菜商休、今天不點;two=後天菜商休、今天叫兩天量;multi=連休超過兩天(系統算兩天量、提醒人工加量);
 // holiday=明天到貨日是週六或紅字(只有杏鮑菇有假日量);normal=平日量
 function vegRests(v,d){return v.restDow.includes(d.getDay())||v.restDates.includes(ymd(d));}
+// 連休的最後一天(從 first 起往後數連續公休日;最多看 30 天,防呆)。2026-12-06 津華公休表:春節 2/6~2/10 連休 5 天
+function vegRestEnd(v,first){let e=first;for(let i=0;i<30&&vegRests(v,addDays(e,1));i++)e=addDays(e,1);return e;}
+// 明天到的菜要撐到哪天(2026-12-06 審查後加):撐到「下一次能到貨的前一天」。
+// 下一次能到貨=之後第一個菜商有送、而且前一天是這家店點貨日的日子(東湖週五、六不點也算進去)。最多看 30 天,找不到回 null。
+// days=明天起要撐的天數(含明天);rests=這段期間菜商休的日子
+function vegGap(v,from){
+ from=from||today;const d1=addDays(from,1);
+ for(let i=2;i<=31;i++){const x=addDays(from,i);
+  if(!vegRests(v,x)&&v.days.includes(addDays(x,-1).getDay())){const end=addDays(x,-1),rests=[];
+   for(let d=d1;d<=end;d=addDays(d,1))if(vegRests(v,d))rests.push(d);
+   return{arrive:d1,end:end,days:i-1,rests:rests};}}
+ return null;
+}
+// 要不要提醒「這次的菜要撐幾天」:明天到的菜要撐的天數比系統算的多(兩天量=2 天,平日/假日量=1 天),而且
+// (a)菜商連休兩天以上(multi,點不點貨日都提醒);或(b)今天是點貨日、這段期間有「固定公休以外」的公休日(公休表上的週四、春節等)。
+// 只因為固定週一休加上店裡自己不點的日子(東湖每週四要撐到週一)不提醒——那是訊息四第 1、2 題在問的,回覆前照舊。
+function vegGapWarn(v,from){
+ from=from||today;const w=vegMode(v,from);if(w.mode==='none')return null;
+ if(w.mode!=='multi'&&!v.days.includes(from.getDay()))return null;
+ const g=vegGap(v,from);if(!g)return null;
+ const cap=w.mode==='two'||w.mode==='multi'?2:1;if(g.days<=cap)return null;
+ if(w.mode!=='multi'&&!g.rests.some(d=>!v.restDow.includes(d.getDay())))return null;
+ return Object.assign({cap:cap,mode:w.mode},g);
+}
+// 一串日期寫成「6/10(四)~6/11(五)、6/14(一)」(連續的日子併成一段)
+function dayRanges(ds){
+ const dd=d=>md(d)+'('+DOW[d.getDay()]+')';const out=[];let s=null,p=null;
+ const flush=()=>{if(s)out.push(s===p?dd(s):dd(s)+'~'+dd(p));};
+ ds.forEach(d=>{if(p&&Math.round((d-p)/86400000)===1){p=d;return;}flush();s=p=d;});
+ flush();return out.join('、');
+}
+function vegGapText(g){return '要撐到 '+md(g.end)+'('+DOW[g.end.getDay()]+'),共 '+g.days+' 天('+dayRanges(g.rests)+' 菜商休)';}
 function vegMode(v,from){
  from=from||today;
  const d1=addDays(from,1),d2=addDays(from,2),d3=addDays(from,3);
@@ -569,16 +621,23 @@ function holTrig(it){
 function vegNote(v,from){ // 畫面/提醒用一句話;平日回空字串
  const w=vegMode(v,from);const dd=d=>md(d)+'('+DOW[d.getDay()]+')';
  if(w.mode==='none')return '明天 '+dd(w.rest)+' 菜商休,今天不點'+(v.name||'津華'); // 菜商名稱跟著各店資料走(土城 2026-12-04 起叫金莎)
- if(w.mode==='two')return dd(w.rest)+' 菜商休 → 今天叫兩天量(撐 '+md(w.cover)+'、'+md(w.rest)+')';
- if(w.mode==='multi')return dd(w.rest)+' 起菜商連休超過兩天,系統只算兩天量,請人工加量';
+ // 這次的菜要撐比系統算的還久(連休、公休表上的週四或春節碰上店裡不點的日子)→ 寫出明天到的菜要撐到哪天、共幾天(2026-12-06 審查後:
+ // 原本只寫「連休 N 天」,店員會把 N 跟兩天量比,其實到貨那天也要吃,要撐 N+1 天以上)
+ const gw=vegGapWarn(v,from);
+ const gt=gw?'明天 '+dd(gw.arrive)+' 到的菜'+vegGapText(gw)+',系統只算'+(gw.cap===2?'兩':'一')+'天的量,請人工加量':'';
+ if(w.mode==='two'||w.mode==='multi'){
+  if(gt)return gt;
+  if(w.mode==='two')return dd(w.rest)+' 菜商休 → 今天叫兩天量(撐 '+md(w.cover)+'、'+md(w.rest)+')';
+  const e=vegRestEnd(v,w.rest);return dd(w.rest)+'~'+dd(e)+' 菜商連休 '+(Math.round((e-w.rest)/86400000)+1)+' 天'; // 找不到下次到貨日時的備用說法
+ }
  // 整家照平日(或假日)量的日子,若有品項自己的兩天量日(twoDow)落在今天 → 提醒是哪幾項(土城金莎週二:大陸妹、蘿蔓)
  const tw=twoDowNames(v,from);const tn=tw.length?'今天 '+tw.join('、')+' 用兩天量':'';const rest='(其他品項照常)';
  if(w.mode==='holiday'){ // 假日量品項與數字跟著各店資料走(各店杏鮑菇假日量不同);沒有假日量品項的店不提醒
   const hs=v.items.filter(i=>i.type==='par'&&i.parHoliday!=null&&i.parHoliday!==i.par&&!tw.includes(i.n)).map(i=>i.n+'用假日量 '+i.parHoliday+i.u);
   // 同一天又有品項用假日量時,不寫「其他品項照常」(用假日量的那幾項不是照常)
-  return [hs.length?'明天 '+dd(w.day)+(isRed(w.day)?RED[ymd(w.day)]:'')+' 到貨 → '+hs.join('、'):'',tn&&!hs.length?tn+rest:tn].filter(Boolean).join(';');
+  return [gt,hs.length?'明天 '+dd(w.day)+(isRed(w.day)?RED[ymd(w.day)]:'')+' 到貨 → '+hs.join('、'):'',tn&&!hs.length?tn+rest:tn].filter(Boolean).join(';');
  }
- return tn?tn+rest:'';
+ return [gt,tn?tn+rest:''].filter(Boolean).join(';');
 }
 function vendorProgress(v){
  const st=S.data[v.id];let done=0,orders=0,bad=0;
@@ -606,8 +665,9 @@ function vendorMsg(v){
  let m='【PM Pasta '+STORE_NAME+'→'+v.name+' 叫貨】'+d+'('+DOW[today.getDay()]+')\n'+lines.join('\n');
  const w=isOrderDay(v)?holidayWarn(v):null; // 連假預警也寫進 LINE 訊息,廠商跟店裡都看得到
  if(w)m+='\n※ 下次點貨日 '+md(w.skip)+' 遇'+w.name+'停點'+(w.resume?',下次可點:'+md(w.resume):'');
- if(v.veg){const vm=vegMode(v);
-  if(vm.mode==='multi')m+='\n※ 菜商 '+md(vm.rest)+' 起連休超過兩天,以下為兩天量,請人工追加'; // 加量提醒要跟著訊息走(UX A8)
+ if(v.veg){const vm=vegMode(v);const gw=vegGapWarn(v); // 加量提醒要跟著訊息走(UX A8);撐幾天的寫法跟畫面同一套(vegGapWarn)
+  if(gw)m+='\n※ 這次的菜'+vegGapText(gw)+',以下只算'+(gw.cap===2?'兩':'一')+'天的量,請人工追加';
+  else if(vm.mode==='multi'){const e=vegRestEnd(v,vm.rest);m+='\n※ 菜商 '+md(vm.rest)+'~'+md(e)+' 連休,以下為兩天量,請人工追加';}
   else if(vm.mode==='two')m+='\n※ 本次為兩天量('+md(vm.rest)+' 菜商休)';}
  if(S.person)m+='\n點貨人:'+S.person;
  return m;
