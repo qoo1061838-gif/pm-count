@@ -627,7 +627,8 @@ function vegNote(v,from){ // 畫面/提醒用一句話;平日回空字串
  const gt=gw?'明天 '+dd(gw.arrive)+' 到的菜'+vegGapText(gw)+',系統只算'+(gw.cap===2?'兩':'一')+'天的量,請人工加量':'';
  if(w.mode==='two'||w.mode==='multi'){
   if(gt)return gt;
-  if(w.mode==='two')return dd(w.rest)+' 菜商休 → 今天叫兩天量(撐 '+md(w.cover)+'、'+md(w.rest)+')';
+  // 今天不是這家店的點貨日(畫面標「今日不用點(可照點)」;例:東湖週六)→ 寫「今天要點的話」,不要跟標籤打架(2026-12-06 土城盤點時發現)
+  if(w.mode==='two')return dd(w.rest)+' 菜商休 → 今天'+(v.days.includes((from||today).getDay())?'':'要點的話')+'叫兩天量(撐 '+md(w.cover)+'、'+md(w.rest)+')';
   const e=vegRestEnd(v,w.rest);return dd(w.rest)+'~'+dd(e)+' 菜商連休 '+(Math.round((e-w.rest)/86400000)+1)+' 天'; // 找不到下次到貨日時的備用說法
  }
  // 整家照平日(或假日)量的日子,若有品項自己的兩天量日(twoDow)落在今天 → 提醒是哪幾項(土城金莎週二:大陸妹、蘿蔓)
