@@ -168,6 +168,16 @@ h2{font-size:14px;letter-spacing:.12em;color:var(--sub);font-weight:700;margin:6
 .msg pre{margin:0;padding:12px 14px;font-family:inherit;font-size:14.5px;line-height:1.7;white-space:pre-wrap;word-break:break-all}
 .empty{color:var(--sub);font-size:14px;padding:12px 14px}
 footer{padding:8px 16px 24px;font-size:11.5px;color:var(--sub);line-height:1.7}
+/* 必填模式(2026-12-15 永和):還有品項沒數 → 底部按鈕換字、沒數的卡標橘框、訊息頁那家不能複製 */
+.cta.pending{background:var(--warn-soft);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--warn)} /* 框用內陰影畫、不佔版面:高度跟紅色狀態一模一樣 */
+.item.miss{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)} /* 邊框寬度不變,卡片不跳動 */
+.item.miss .stock{border-color:var(--warn)}
+.item.miss .stock.bad{border-color:var(--accent)} /* 填錯的紅框優先 */
+.msg.blocked{cursor:pointer}
+.copy.go{color:var(--ink);border-color:var(--warn);font-weight:400} /* 字用墨色(橘字在白底對比不到 4.5),橘色留給外框 */
+.missline{color:var(--ink);font-weight:400;padding-bottom:2px}
+.missline::before{content:"⚠ ";color:var(--warn)}
+.missnames{font-size:13px;color:var(--sub);font-weight:400;line-height:1.6;padding:0 14px 12px;word-break:break-word}
 </style>
 
 <div class="app" id="app"></div>
@@ -416,7 +426,8 @@ const today=new Date();
 const todayRedName=RED[ymd(today)]||null; // 今天是紅字 → 見紅休廠商停點
 const S={view:'home',vid:null,person:null,
  holiday:isRed(addDays(today,1)), // holiday=「明天」是紅字(自動帶入行事曆,可手動改;給綠長春假日量用)
- data:{}}; // data[vid][itemIndex] = {stock:number|null, on:bool, qty:string}
+ data:{}, // data[vid][itemIndex] = {stock:number|null, on:bool, qty:string}
+ missOn:null,missAt:null}; // 必填模式(只在記憶體、不寫進存檔):missOn=目前標出沒數的卡的廠商 id;missAt=上一次帶去的品項索引
 const tomorrow=()=>(today.getDay()+1)%7;
 const isWeekendOrRed=()=>S.holiday||tomorrow()===0||tomorrow()===6; // 綠長春假日量:明天是週末或紅字→用假日量
 VENDORS.forEach(v=>{S.data[v.id]=v.items.map(()=>({stock:null,on:false,qty:''}))});
@@ -649,6 +660,22 @@ function vendorProgress(v){
   if(r&&!r.invalid){if(due)done++;if(r.order)orders++;} // 無效輸入不算點完;今天不用數的品項不算進度(有填的照樣會叫)
  });
  return{done,total:v.items.filter(it=>it.type!=='spec'&&itemDue(v,it)).length+bad,orders};
+}
+// 必填模式(2026-12-15 永和店長要求、老闆同意):今天要點的廠商,還有品項沒數(或填了看不懂的字)就不能複製訊息
+const MUST_FILL_STORES=['yonghe']; // 開這個模式的店別 id;其他店要開就加進來
+const MUST_FILL=MUST_FILL_STORES.includes(STORE_ID);
+function missingIdx(v){ // 跟 vendorProgress 同口徑:沒數或看不懂的品項索引,照畫面順序(先今天要數的,再摺疊區)
+ const st=S.data[v.id]||[];const sp=offSplit(v);
+ const miss=i=>{const it=v.items[i];if(it.type==='spec')return false;
+  const r=calcItem(it,st[i]||{stock:null},v);
+  return itemDue(v,it)?(!r||!!r.invalid):!!(r&&r.invalid);};
+ return sp.due.filter(miss).concat(sp.off.filter(miss));
+}
+function mustFillBlocked(v){return MUST_FILL&&isOrderDay(v)&&missingIdx(v).length>0;}
+function missText(v,idx){ // 「還有 N 項沒數」;沒數的裡面有填了看不懂的字 →「還有 N 項沒數或填錯」
+ const st=S.data[v.id]||[];
+ const bad=idx.some(i=>{const r=calcItem(v.items[i],st[i]||{stock:null},v);return !!(r&&r.invalid);});
+ return '還有 '+idx.length+' 項沒數'+(bad?'或填錯':'');
 }
 function vendorMsg(v){
  const st=S.data[v.id];const lines=[];
@@ -893,6 +920,10 @@ function renderHome(){
 }
 function renderVendor(){
  const v=VENDORS.find(x=>x.id===S.vid);const st=S.data[v.id];const p=vendorProgress(v);const vqm=qtyMode(v); // 整家今天用的量
+ // 必填模式(2026-12-15):gate=這家店開了必填、而且這家今天要點;沒開的店與今天不用點的廠商,畫面與行為跟以前一模一樣
+ const gate=MUST_FILL&&isOrderDay(v);const miss=gate?missingIdx(v):[];
+ if(gate&&!miss.length&&S.missOn===v.id){S.missOn=null;S.missAt=null;} // 用 ＋/− 數完最後一項(整頁重畫)也要收掉標記,跟打字數完一致
+ const markOn=gate&&S.missOn===v.id; // 按過底部按鈕(或從訊息頁點「去數」)才標出沒數的卡;剛進頁面每項都是問號,不整頁標橘
  const card=(it,i)=>{
   const qm=itemQm(it,vqm); // 這一項今天用的量(品項有自己的兩天量日時,那幾天用兩天量;2026-12-05)
   const tag=it.type==='par'?'<span class="tag t-par">補到滿</span>':it.type==='trig'?'<span class="tag t-trig">碰到門檻</span>':'<span class="tag t-spec">特殊</span>';
@@ -918,7 +949,7 @@ function renderVendor(){
   // 數字輸入的品項:單位標在輸入格,名稱旁不重複標(特殊品項單位留名稱旁;「規則待補」沒單位就不顯示,UX B9)
   const nameUnit=it.type==='spec'&&it.u?'<span class="iunit">'+it.u+'</span>':'';
   // 兩列卡(UX B2):品名一行全寬、輸入+應叫一行,長品名不再折成孤字
-  return '<div class="item"><div class="itop"><div class="row1"><span class="iname"><i class="inum">'+(i+1)+'</i>'+esc(it.n)+'</span>'+nameUnit+'</div>'+
+  return '<div class="item'+(markOn&&miss.includes(i)?' miss':'')+'"><div class="itop"><div class="row1"><span class="iname"><i class="inum">'+(i+1)+'</i>'+esc(it.n)+'</span>'+nameUnit+'</div>'+
    '<div class="irow2">'+mid+'</div></div>'+
    '<div class="irule">'+tag+(rule?'<span>'+rule+'</span>':'')+pend+'</div></div>';
  };
@@ -932,8 +963,19 @@ function renderVendor(){
   (vw?'<div class="vwarn">⚠ 下次點貨日 '+md(vw.skip)+' 遇'+esc(vw.name)+'停點,這次請多備'+(vw.resume?'到 '+md(vw.resume):'')+'</div>':'')+
   (v.veg&&vegNote(v)?'<div class="vwarn">🥬 '+esc(vegNote(v))+'</div>':'')+'</div></div>'+
   '<main><div class="note">庫存照輸入格<b style="color:var(--accent)">紅字單位</b>數;可填小數:半=0.5、三分之一=0.3</div>'+items+'</main>'+
-  '<div class="bottom"><button class="cta" id="dn">這家點完了,回首頁</button></div>';
- document.getElementById('bk').onclick=document.getElementById('dn').onclick=()=>{S.view='home';render();window.scrollTo(0,0)};
+  '<div class="bottom">'+(gate&&miss.length?'<button class="cta pending" id="dn">'+missText(v,miss)+' ›</button>':'<button class="cta" id="dn">這家點完了,回首頁</button>')+'</div>';
+ const goHome=()=>{S.missOn=null;S.missAt=null;S.view='home';render();window.scrollTo(0,0)};
+ document.getElementById('bk').onclick=goHome; // 左上角永遠回首頁
+ document.getElementById('dn').onclick=()=>{ // 按下去的當下才算:還有沒數的 → 標出沒數的卡並捲到下一個;都數完 → 回首頁
+  const m=(MUST_FILL&&isOrderDay(v))?missingIdx(v):[];
+  if(!m.length){goHome();return;}
+  const sp=offSplit(v);const ord=sp.due.concat(sp.off);
+  const pa=(S.missOn===v.id&&S.missAt!=null)?ord.indexOf(S.missAt):-1;
+  const nx=m.find(i=>ord.indexOf(i)>pa);const tg=nx!==undefined?nx:m[0]; // 上一次帶去那項的後面一個;後面沒有了就回到第一個
+  S.missOn=v.id;S.missAt=tg;
+  if(sp.off.includes(tg))S.offOpen=v.id; // 在摺疊區裡:先展開
+  render();scrollToItem(tg);
+ };
  const od=document.getElementById('offday');if(od)od.ontoggle=()=>{S.offOpen=od.open?v.id:null}; // 展開狀態只記在記憶體:按 ＋/− 重畫時不會自己收回去
  const mark=i=>{st[i].by=(S.person||'').trim()}; // 每一筆記下是誰輸入的(多人輪流點時換名字即可)
  app.querySelectorAll('[data-s]').forEach(inp=>inp.oninput=()=>{const i=+inp.dataset.s;st[i].stock=inp.value===''?null:inp.value;mark(i);refreshVendor()});
@@ -957,11 +999,29 @@ function renderVendor(){
    else{res.className='result zero';res.innerHTML='應叫<b>0</b>';}
   });
   const p2=vendorProgress(v);const vp=document.getElementById('vprog');if(vp)vp.textContent='已點 '+p2.done+'/'+p2.total; // 打字也要動進度(UX B10)
+  if(gate){ // 必填模式:底部按鈕的字與顏色、沒數的卡的橘框,打字當下就跟著變
+   const m2=missingIdx(v);
+   const dn=document.getElementById('dn');
+   if(dn){dn.textContent=m2.length?missText(v,m2)+' ›':'這家點完了,回首頁';dn.className=m2.length?'cta pending':'cta';}
+   if(S.missOn===v.id)v.items.forEach((it,i)=>{
+    if(it.type==='spec')return;
+    const el=app.querySelector('[data-s="'+i+'"]');
+    const cd=el&&el.closest?el.closest('.item'):null;
+    if(cd&&cd.classList&&cd.classList.toggle)cd.classList.toggle('miss',m2.includes(i));
+   });
+   if(!m2.length){S.missOn=null;S.missAt=null;}
+  }
   save();
  }
 }
 function renderSummary(){
  const blocks=VENDORS.filter(v=>isOrderDay(v)||vendorMsg(v)).map(v=>{
+  if(mustFillBlocked(v)){ // 必填模式(2026-12-15):還有沒數的 → 不出訊息、不給複製;整張卡點下去直接帶到第一個沒數的
+   const idx=missingIdx(v);
+   const names=idx.slice(0,3).map(i=>esc(v.items[i].n)).join('、')+(idx.length>3?' 等 '+idx.length+' 項':'');
+   return '<div class="msg blocked" data-go="'+v.id+'"><div class="mh">'+v.name+'<button class="copy go">去數 ›</button></div>'+
+    '<div class="empty missline">'+missText(v,idx)+',數完才能複製</div><div class="missnames">'+names+'</div></div>';
+  }
   const m=vendorMsg(v);const p=vendorProgress(v);const st=S.data[v.id];
   // 開了「要叫」卻沒填數量的特殊品項,複製前要擋(UX A12)
   const pendSpec=v.items.some((it,i)=>it.type==='spec'&&st[i].on&&!(st[i].qty||it.oq));
@@ -982,6 +1042,26 @@ function renderSummary(){
   // execCommand 失敗是回傳 false 不是丟例外——以前會「假裝複製成功」,店員把上一家的訊息貼錯群(UX A1)
   function fallback(txt,cb){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(ta);if(ok)cb();else alert('複製失敗!請長按上面的訊息文字,手動全選複製');}
  });
+ // 被擋的廠商:整張卡可點(裡面的「去數 ›」靠冒泡),進廠商頁、標出沒數的卡、捲到第一個
+ app.querySelectorAll('[data-go]').forEach(c=>c.onclick=()=>{
+  const v=VENDORS.find(x=>x.id===c.dataset.go);if(!v)return;
+  const m=missingIdx(v);
+  S.vid=v.id;S.view='vendor';S.missOn=v.id;S.missAt=m.length?m[0]:null;
+  if(m.length&&offSplit(v).off.includes(m[0]))S.offOpen=v.id;
+  render();
+  if(m.length)scrollToItem(m[0]);else window.scrollTo(0,0);
+ });
+}
+// 捲到第 i 項的卡片(必填模式「帶去沒數的那項」用):扣掉黏在上面的頁首高度(有提醒時會變高,不寫死);拿不到元素就安靜略過
+function scrollToItem(i){
+ try{
+  const inp=app.querySelector?app.querySelector('[data-s="'+i+'"]'):null;
+  const cd=inp&&inp.closest?inp.closest('.item'):null;
+  if(!cd||typeof cd.getBoundingClientRect!=='function'||typeof window.scrollTo!=='function')return;
+  const hd=app.querySelector('.vhead');const hh=(hd&&hd.offsetHeight)||0;
+  const y=cd.getBoundingClientRect().top+(window.scrollY||0)-hh-12;
+  window.scrollTo(0,Math.max(0,y));
+ }catch(e){}
 }
 // 第一次開啟先選店(選一次記住;換店=首頁右上角)
 function renderStorePicker(){
