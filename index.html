@@ -168,7 +168,7 @@ h2{font-size:14px;letter-spacing:.12em;color:var(--sub);font-weight:700;margin:6
 .msg pre{margin:0;padding:12px 14px;font-family:inherit;font-size:14.5px;line-height:1.7;white-space:pre-wrap;word-break:break-all}
 .empty{color:var(--sub);font-size:14px;padding:12px 14px}
 footer{padding:8px 16px 24px;font-size:11.5px;color:var(--sub);line-height:1.7}
-/* 必填模式(2026-12-15 永和):還有品項沒數 → 底部按鈕換字、沒數的卡標橘框、訊息頁那家不能複製 */
+/* 必填模式(2026-12-15 永和先開,同一天四店都開):還有品項沒數 → 底部按鈕換字、沒數的卡標橘框、訊息頁那家不能複製 */
 .cta.pending{background:var(--warn-soft);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--warn)} /* 框用內陰影畫、不佔版面:高度跟紅色狀態一模一樣 */
 .item.miss{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)} /* 邊框寬度不變,卡片不跳動 */
 .item.miss .stock{border-color:var(--warn)}
@@ -661,8 +661,8 @@ function vendorProgress(v){
  });
  return{done,total:v.items.filter(it=>it.type!=='spec'&&itemDue(v,it)).length+bad,orders};
 }
-// 必填模式(2026-12-15 永和店長要求、老闆同意):今天要點的廠商,還有品項沒數(或填了看不懂的字)就不能複製訊息
-const MUST_FILL_STORES=['yonghe']; // 開這個模式的店別 id;其他店要開就加進來
+// 必填模式(2026-12-15 永和店長要求、老闆同意;同一天老闆說四店都比照):今天要點的廠商,還有品項沒數(或填了看不懂的字)就不能複製訊息
+const MUST_FILL_STORES=['yonghe','yongchun','donghu','tucheng']; // 開這個模式的店別 id(現在四店都開);哪一家要關就從清單拿掉
 const MUST_FILL=MUST_FILL_STORES.includes(STORE_ID);
 function missingIdx(v){ // 跟 vendorProgress 同口徑:沒數或看不懂的品項索引,照畫面順序(先今天要數的,再摺疊區)
  const st=S.data[v.id]||[];const sp=offSplit(v);
