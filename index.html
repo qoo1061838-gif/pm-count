@@ -123,7 +123,8 @@ h2{font-size:14px;letter-spacing:.12em;color:var(--sub);font-weight:700;margin:6
 /* vendor page */
 .vhead{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px}
 .vhead>div{min-width:0;flex:1}
-.back{border:none;background:none;color:var(--accent);font-size:15px;font-family:inherit;cursor:pointer;padding:4px 6px 4px 0;font-weight:700;flex-shrink:0;white-space:nowrap} /* 返回鈕不被長副標擠爆(UX B3) */
+.back{position:relative;border:none;background:none;color:var(--accent);font-size:15px;font-family:inherit;cursor:pointer;padding:4px 6px 4px 0;font-weight:700;flex-shrink:0;white-space:nowrap} /* 返回鈕不被長副標擠爆(UX B3) */
+.back::after{content:"";position:absolute;top:-13px;right:-10px;bottom:-13px;left:-16px} /* 看不見的可點範圍:往外撐到螢幕左緣、約 55px 高,字的位置與外觀不變(2026-12-16) */
 .vhead .t{font-weight:700;font-size:17px}
 .vhead .d{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px;display:flex;flex-direction:column;gap:6px}
@@ -173,6 +174,9 @@ footer{padding:8px 16px 24px;font-size:11.5px;color:var(--sub);line-height:1.7}
 .item.miss{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn)} /* 邊框寬度不變,卡片不跳動 */
 .item.miss .stock{border-color:var(--warn)}
 .item.miss .stock.bad{border-color:var(--accent)} /* 填錯的紅框優先 */
+/* 被帶到的那一張(2026-12-16):左側粗橘條+卡片上緣掛「先數這項」;都不佔版面,卡片不跳動;填了數字就跟橘框一起消失 */
+.item.miss.now{position:relative;box-shadow:inset 6px 0 0 var(--warn),inset 0 0 0 1px var(--warn)}
+.item.miss.now::before{content:"先數這項";position:absolute;top:-10px;right:14px;border:1px solid var(--warn);border-radius:999px;background:var(--warn-soft);color:var(--ink);font-size:13px;line-height:18px;padding:0 10px;pointer-events:none}
 .msg.blocked{cursor:pointer}
 .copy.go{color:var(--ink);border-color:var(--warn);font-weight:400} /* 字用墨色(橘字在白底對比不到 4.5),橘色留給外框 */
 .missline{color:var(--ink);font-weight:400;padding-bottom:2px}
@@ -949,7 +953,7 @@ function renderVendor(){
   // 數字輸入的品項:單位標在輸入格,名稱旁不重複標(特殊品項單位留名稱旁;「規則待補」沒單位就不顯示,UX B9)
   const nameUnit=it.type==='spec'&&it.u?'<span class="iunit">'+it.u+'</span>':'';
   // 兩列卡(UX B2):品名一行全寬、輸入+應叫一行,長品名不再折成孤字
-  return '<div class="item'+(markOn&&miss.includes(i)?' miss':'')+'"><div class="itop"><div class="row1"><span class="iname"><i class="inum">'+(i+1)+'</i>'+esc(it.n)+'</span>'+nameUnit+'</div>'+
+  return '<div class="item'+(markOn&&miss.includes(i)?' miss'+(i===S.missAt?' now':''):'')+'"><div class="itop"><div class="row1"><span class="iname"><i class="inum">'+(i+1)+'</i>'+esc(it.n)+'</span>'+nameUnit+'</div>'+
    '<div class="irow2">'+mid+'</div></div>'+
    '<div class="irule">'+tag+(rule?'<span>'+rule+'</span>':'')+pend+'</div></div>';
  };
@@ -1007,7 +1011,7 @@ function renderVendor(){
     if(it.type==='spec')return;
     const el=app.querySelector('[data-s="'+i+'"]');
     const cd=el&&el.closest?el.closest('.item'):null;
-    if(cd&&cd.classList&&cd.classList.toggle)cd.classList.toggle('miss',m2.includes(i));
+    if(cd&&cd.classList&&cd.classList.toggle){const on=m2.includes(i);cd.classList.toggle('miss',on);cd.classList.toggle('now',on&&i===S.missAt);}
    });
    if(!m2.length){S.missOn=null;S.missAt=null;}
   }
@@ -1052,7 +1056,7 @@ function renderSummary(){
   if(m.length)scrollToItem(m[0]);else window.scrollTo(0,0);
  });
 }
-// 捲到第 i 項的卡片(必填模式「帶去沒數的那項」用):扣掉黏在上面的頁首高度(有提醒時會變高,不寫死);拿不到元素就安靜略過
+// 捲到第 i 項的卡片(必填模式「帶去沒數的那項」用):扣掉黏在上面的頁首高度(有提醒時會變高,不寫死)再多留 12px(「先數這項」標籤往上凸 10px,不要改小);拿不到元素就安靜略過
 function scrollToItem(i){
  try{
   const inp=app.querySelector?app.querySelector('[data-s="'+i+'"]'):null;
