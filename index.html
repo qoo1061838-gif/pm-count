@@ -191,6 +191,8 @@ footer{padding:8px 16px 24px;font-size:11.5px;color:var(--sub);line-height:1.7}
 // ---------- 資料(來源:PM_Pasta_永和店_叫貨規則_優化版.xlsx)----------
 // type: par=補到滿  trig=碰到設定庫存  spec=特殊(綁定/混搭)
 // th: 觸發門檻(數字,單位=stockUnit或unit)  cmp: 'lt'低於 / 'le'剩  oq: 一次叫的文字
+// parDow: 指定星期用另一個常備量(0=週日;例 {3:30}=週三點貨補到 30)  mul: 叫貨量湊成這個數的倍數、仍用庫存單位寫(1條=100個 → mul:100)
+// chg: 換了庫存單位或輸入方式的日期(當天舊數字清空)  was: 舊品名(改名當天的存檔照舊名對回來)
 const VENDORS_YONGHE=[
  {id:'shen',name:'申崧',days:[1],red:false,note:'點貨日:週一',items:[
   {n:'培根',u:'包',type:'par',par:10},
@@ -203,12 +205,12 @@ const VENDORS_YONGHE=[
   {n:'松露油',u:'罐',type:'trig',th:1,cmp:'le',oq:'4 罐',rule:'剩1罐 → 叫4罐'},
  ]},
  {id:'wan',name:'萬堡莊',days:[2,4],red:false,note:'點貨日:週二、週四',items:[
-  {n:'橄欖油',u:'罐',type:'trig',th:1,cmp:'le',oq:'1 箱',rule:'剩1罐 → 叫1箱(=4罐)'},
+  {n:'橄欖油',u:'罐',type:'trig',th:2,cmp:'le',oq:'1 箱',rule:'剩2罐 → 叫1箱(=4罐)'},
   {n:'松露醬(葷)',u:'罐',type:'spec',oq:'',rule:'葷+素合計一次叫6罐、可混搭;素固定留2罐,其餘補葷'},
   {n:'松露醬(素)',u:'罐',type:'spec',oq:'',rule:'固定留2罐(未開封);與葷合計6罐混搭'},
  ]},
  {id:'kai',name:'開元',days:[0,3],red:false,note:'點貨日:週日、週三',items:[
-  {n:'綠長春',u:'罐',type:'par',par:18,parHoliday:30,rule:'平日補到18/紅字日補到30(上限,可微調)'},
+  {n:'綠長春',u:'罐',type:'par',par:18,parDow:{3:30},rule:'週日叫貨補到18/週三叫貨補到30'},
   {n:'法國長棍',u:'包',type:'par',par:3},
  ]},
  {id:'le',name:'樂沛',days:[1,3,5],red:false,note:'點貨日:週一、週三、週五',items:[
@@ -224,16 +226,16 @@ const VENDORS_YONGHE=[
   {n:'黑胡椒',u:'包',type:'trig',th:0.3,cmp:'le',oq:'1 包',rule:'剩0.3包才叫'},
  ]},
  {id:'bao',name:'寶綠',days:[0,4],red:false,note:'點貨日:週日、週四',items:[
-  {n:'防油紙袋4號',u:'捆',type:'par',par:1,rule:'原名:麵包袋'},
-  {n:'除油林',u:'罐',type:'par',par:1},
+  {n:'防油紙袋4號',u:'綑',type:'par',par:1,rule:'原名:麵包袋'},
+  {n:'除油靈',u:'罐',type:'par',par:1,was:['除油林']},
   {n:'大六兩袋',u:'包',type:'par',par:3},
-  {n:'洗碗精',u:'箱',type:'par',par:1},
-  {n:'漂白水',u:'罐',type:'par',par:1},
-  {n:'無題把半斤袋',u:'捆',type:'trig',th:0.3,cmp:'le',oq:'1 捆',rule:'剩0.3捆才叫'},
-  {n:'無題把1斤袋',u:'捆',type:'trig',th:0.3,cmp:'le',oq:'1 捆',rule:'剩0.3捆才叫'},
-  {n:'無題把3斤袋',u:'捆',type:'trig',th:0.3,cmp:'le',oq:'1 捆',rule:'剩0.3捆才叫'},
-  {n:'無題把5斤袋',u:'捆',type:'trig',th:0.3,cmp:'le',oq:'1 捆',rule:'剩0.3捆才叫'},
-  {n:'30斤垃圾袋',u:'捆',type:'par',par:3},
+  {n:'沙拉脫',u:'桶',type:'par',par:6,chg:'2026-12-24',was:['洗碗精']},
+  {n:'漂白水',u:'桶',type:'par',par:1,chg:'2026-12-24'},
+  {n:'無提把半斤袋',u:'綑',type:'trig',th:0.3,cmp:'le',oq:'1 綑',rule:'剩0.3綑才叫',was:['無題把半斤袋']},
+  {n:'無提把1斤袋',u:'綑',type:'trig',th:0.3,cmp:'le',oq:'1 綑',rule:'剩0.3綑才叫',was:['無題把1斤袋']},
+  {n:'無提把3斤袋',u:'綑',type:'trig',th:0.3,cmp:'le',oq:'1 綑',rule:'剩0.3綑才叫',was:['無題把3斤袋']},
+  {n:'無提把5斤袋',u:'綑',type:'trig',th:0.3,cmp:'le',oq:'1 綑',rule:'剩0.3綑才叫',was:['無題把5斤袋']},
+  {n:'30斤垃圾袋',u:'綑',type:'par',par:3},
   {n:'802扁碗(空白)',u:'條',type:'par',par:12},
   {n:'PP165硬蓋',u:'條',type:'par',par:12},
   {n:'大茶匙',u:'包',type:'par',par:2},
@@ -241,13 +243,13 @@ const VENDORS_YONGHE=[
   {n:'厚四杯透明袋',u:'包',type:'par',par:1},
   {n:'半斤袋(海豚有提把)',u:'包',type:'par',par:2},
   {n:'攸活抽取式衛生紙',u:'箱',type:'trig',th:0.2,cmp:'le',oq:'1 箱',rule:'剩0.2箱 → 叫1箱'},
-  {n:'320湯碗',u:'條',type:'par',par:5},
-  {n:'2532湯蓋',u:'條',type:'par',par:5},
-  {n:'透明麵包盒',u:'條',type:'par',par:2},
+  {n:'320c.c湯碗',u:'條',type:'par',par:5,was:['320湯碗']},
+  {n:'PP2632湯碗蓋',u:'條',type:'par',par:5,was:['2532湯蓋']},
+  {n:'透明麵包盒',u:'個',type:'par',par:200,mul:100,chg:'2026-12-24',rule:'1條=100個;一次叫整條'},
   {n:'1.5oz醬料碟',u:'箱',type:'trig',th:0.2,cmp:'le',oq:'1 箱',rule:'剩0.2箱 → 叫1箱(1箱約3條)'},
   {n:'2oz醬料碟',u:'箱',type:'trig',th:0.2,cmp:'le',oq:'1 箱',rule:'剩0.2箱 → 叫1箱(1箱約3條)'},
   {n:'15×15單張淋膜紙(牛皮)',u:'包',type:'trig',th:0.3,cmp:'le',oq:'500 張',rule:'剩0.3 → 叫500張(=1包)'},
-  {n:'我的擦手紙',u:'箱',type:'trig',th:0.3,cmp:'le',oq:'1 箱',rule:'剩0.3箱 → 叫1箱'},
+  {n:'擦手紙',u:'箱',type:'trig',th:0.3,cmp:'le',oq:'1 箱',rule:'剩0.3箱 → 叫1箱',was:['我的擦手紙']},
   {n:'9*9玫瑰方巾紙',u:'箱',type:'trig',th:0.3,cmp:'le',oq:'1 箱',rule:'剩0.3箱 → 叫1箱'},
  ]},
  {id:'guo',name:'國豐',days:[0],red:false,note:'點貨日:週日',items:[
@@ -258,7 +260,7 @@ const VENDORS_YONGHE=[
   {n:'梅林',u:'罐',type:'par',par:4},
   {n:'泰國魚露',u:'罐',type:'trig',th:0.5,cmp:'lt',oq:'1 罐',rule:'低於0.5罐才叫'},
   {n:'紅花檸檬汁',u:'罐',type:'trig',th:0.5,cmp:'lt',oq:'1 罐',rule:'低於0.5罐才叫'},
-  {n:'玉米粒',u:'罐',type:'par',par:10},
+  {n:'玉米粒',u:'罐',type:'par',par:8},
   {n:'蘑菇罐頭',u:'罐',type:'par',par:2},
   {n:'冬菜',u:'罐',type:'par',par:1},
   {n:'玉米粉',u:'盒',type:'par',par:9},
@@ -266,21 +268,20 @@ const VENDORS_YONGHE=[
   {n:'白毛巾(長)',u:'條',type:'trig',th:5,cmp:'lt',oq:'1 包',rule:'低於5條 → 叫1包(=12條)'},
   {n:'紅藜麥',u:'包',type:'trig',th:0,cmp:'le',oq:'1 包',rule:'庫存歸零 → 叫1包'},
   {n:'酸豆',u:'罐',type:'par',par:1},
-  {n:'切段乾辣椒',u:'包',type:'par',par:2},
-  {n:'當歸',u:'盒',type:'trig',th:0.5,cmp:'lt',oq:'1 盒',rule:'低於0.5盒才叫'},
+  {n:'切段乾辣椒',u:'包',type:'par',par:1},
   {n:'墨魚醬汁',u:'罐',type:'par',par:1},
   {n:'焙煎胡麻醬',u:'罐',type:'par',par:1},
-  {n:'美廚蒔蘿草',u:'罐',type:'par',par:1},
   {n:'小磨坊義大利綜合香料',u:'包',type:'trig',th:0.5,cmp:'lt',oq:'1 包',rule:'低於0.5包才叫'},
   {n:'小磨坊洋香菜葉',u:'罐',type:'par',par:2},
   {n:'安佳無鹽奶油',u:'塊',type:'par',par:6},
   {n:'可果美番茄醬',u:'罐',type:'trig',th:0.5,cmp:'lt',oq:'1 罐',rule:'低於0.5罐才叫'},
-  {n:'番茄糊',u:'包',type:'trig',th:5,cmp:'lt',oq:'1 罐',rule:'低於5包 → 叫1罐(1罐≈15包)'},
+  {n:'番茄糊4.5公斤',u:'包',type:'trig',th:5,cmp:'lt',oq:'1 罐',rule:'低於5包 → 叫1罐(1罐≈15包)',was:['番茄糊']},
   {n:'原粒黑胡椒',u:'包',type:'trig',th:0.3,cmp:'lt',oq:'1 包',rule:'低於0.3包才叫'},
   {n:'海綿菜瓜布',u:'包',type:'par',par:1},
-  {n:'棕刷',u:'個',type:'par',par:3},
+  {n:'棕刷',u:'個',type:'par',par:2},
   {n:'Tabasco',u:'罐',type:'trig',th:0.5,cmp:'lt',oq:'1 罐',rule:'低於0.5罐才叫'},
-  {n:'雙色起士絲',u:'包',type:'par',par:4},
+  {n:'雙色起士絲',u:'包',type:'par',par:3},
+  {n:'鋼絲球',u:'個',type:'trig',th:2,cmp:'lt',oq:'1 聯',rule:'低於2個 → 叫1聯'},
  ]},
  // restDates=菜商公休日期,格式 'YYYY-MM-DD'。2027 全年照津華「116年度市場公休日期表」登記 100 天(老闆 2026-12-06 傳照片;
  // 單一來源 docs/rules/vendor_rest_dates.json,分店由 build 套用,正式系統 web/src/data/vendors.ts 同一份,測試核對三處一致)。
@@ -334,16 +335,16 @@ const VENDORS_YONGHE=[
   {n:'牛肉',u:'包',type:'trig',th:8,cmp:'lt',oq:'1 袋',rule:'低於8包 → 叫1袋(=5包)'},
   {n:'青雞',u:'包',type:'trig',th:8,cmp:'lt',oq:'1 袋',rule:'低於8包 → 叫1袋(=5包)'},
   {n:'雞翅',u:'包',type:'trig',th:10,cmp:'lt',oq:'1 袋',rule:'低於10包 → 叫1袋(=20包)'},
-  {n:'古月',u:'包',type:'par',par:4},
+  {n:'古月',u:'包',type:'par',par:3},
   {n:'豬肉',u:'包',type:'trig',th:31,cmp:'lt',oq:'3 盒',rule:'低於31包 → 叫3盒(1盒=1kg)'},
-  {n:'蝦子',u:'袋',type:'par',par:2},
+  {n:'蝦子',u:'袋',type:'par',par:3},
   {n:'透抽',u:'包',type:'trig',th:8,cmp:'lt',oq:'1 袋',rule:'低於8包 → 叫1袋(=5包)'},
   {n:'鮭魚',u:'包',type:'trig',th:8,cmp:'lt',oq:'1 袋',rule:'低於8包 → 叫1袋(=5包)'},
   {n:'提魚',u:'罐',type:'trig',th:0.6,cmp:'lt',oq:'1 包',rule:'低於0.6罐 → 叫1包(=2罐)'},
-  {n:'調味水-海鮮',u:'包',type:'trig',th:75,cmp:'lt',oq:'1 箱',rule:'低於75包 → 叫1箱(=50包)'},
-  {n:'調味水-辣雞',u:'包',type:'par',par:125,pk:50,pu:'箱',rule:'=2.5箱;一次叫整箱,1箱=50包'},
-  {n:'調味水-切達',u:'包',type:'trig',th:75,cmp:'lt',oq:'1 箱',rule:'低於75包 → 叫1箱(=50包)'},
-  {n:'調味水-白酒',u:'包',type:'par',par:100,pk:50,pu:'箱',rule:'=2箱;一次叫整箱,1箱=50包'},
+  {n:'調味水-海鮮',u:'箱',type:'par',par:2,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-辣雞',u:'箱',type:'par',par:2.5,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-切達',u:'箱',type:'par',par:1,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-白酒',u:'箱',type:'par',par:2,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
   {n:'調味水-素食',u:'包',type:'trig',th:11,cmp:'lt',oq:'1 箱',rule:'低於11包 → 叫1箱(=50包)'},
   {n:'調味水-湯料',u:'包',type:'trig',th:6,cmp:'lt',oq:'1 袋',rule:'低於6包 → 叫1袋(=10包)'},
   {n:'青醬',u:'片',type:'trig',th:9,cmp:'lt',oq:'1 袋',rule:'低於9片 → 叫1袋(=8片)'},
@@ -351,6 +352,12 @@ const VENDORS_YONGHE=[
   {n:'優格醬',u:'包',type:'trig',th:1,cmp:'lt',oq:'2 包',rule:'低於1包 → 叫2包'},
   {n:'干貝',u:'包',type:'trig',th:1.1,cmp:'lt',oq:'2 包',rule:'低於1.1包 → 叫2包'},
   {n:'湯培根',u:'包',type:'trig',th:1,cmp:'lt',oq:'2 包',rule:'低於1包 → 叫2包'},
+  {n:'明太子',u:'包',type:'par',par:3},
+  {n:'玉米片',u:'袋',type:'trig',th:1,cmp:'lt',oq:'1 袋',rule:'低於1袋 → 叫1袋'},
+  {n:'堅果',u:'袋',type:'trig',th:1,cmp:'lt',oq:'1 袋',rule:'低於1袋 → 叫1袋'},
+  {n:'葡萄乾',u:'袋',type:'trig',th:1,cmp:'lt',oq:'1 袋',rule:'低於1袋 → 叫1袋'},
+  {n:'LOGO打印袋',u:'個',type:'trig',th:50,cmp:'lt',oq:'100 個',rule:'低於50個 → 叫100個'},
+  {n:'膠帶',u:'個',type:'trig',th:2,cmp:'lt',oq:'1 條',rule:'低於2個 → 叫1條(=10個)'},
  ]},
 ];
 const DOW='日一二三四五六';
@@ -429,29 +436,31 @@ function calExpiryNote(){ // 行事曆快用完時提醒更新,避免隔年連�
 const today=new Date();
 const todayRedName=RED[ymd(today)]||null; // 今天是紅字 → 見紅休廠商停點
 const S={view:'home',vid:null,person:null,
- holiday:isRed(addDays(today,1)), // holiday=「明天」是紅字(自動帶入行事曆,可手動改;給綠長春假日量用)
+ holiday:isRed(addDays(today,1)), // holiday=「明天」是紅字(自動帶入行事曆,可手動改;給有假日量的品項用)
  data:{}, // data[vid][itemIndex] = {stock:number|null, on:bool, qty:string}
  missOn:null,missAt:null}; // 必填模式(只在記憶體、不寫進存檔):missOn=目前標出沒數的卡的廠商 id;missAt=上一次帶去的品項索引
 const tomorrow=()=>(today.getDay()+1)%7;
-const isWeekendOrRed=()=>S.holiday||tomorrow()===0||tomorrow()===6; // 綠長春假日量:明天是週末或紅字→用假日量
+const isWeekendOrRed=()=>S.holiday||tomorrow()===0||tomorrow()===6; // 菜商以外的廠商:明天是週末或紅字→有假日量的品項用假日量(永和綠長春 2026-12-24 起改看星期幾,見 parFor)
 VENDORS.forEach(v=>{S.data[v.id]=v.items.map(()=>({stock:null,on:false,qty:''}))});
 // 當天存檔照「品名」對回目前清單(2026-11-03):廠商要求刪改品項後,點到一半的數字不會錯位到隔壁品項。
 // 新存檔帶 names;舊存檔沒有 names 時改用快照 snap 的品名;兩者都沒有才照順序(最舊的格式)。
 const CLEARED=[]; // 這次開頁因為「換單位/換輸入方式」被清掉、而且原本有填東西的品項名(頁面底部提示用)
 function restoreDay(saved){
  const blank=()=>({stock:null,on:false,qty:''});
+ // 先找現在的品名;找不到才依序試舊品名 was(2026-12-24 永和改名 10 項:改名當天已填的數字要對得回來)
+ const pick=(m,it)=>{if(m[it.n])return m[it.n];const w=(it.was||[]).find(n=>m[n]);return w?m[w]:blank();};
  VENDORS.forEach(v=>{
   const arr=(saved.data||{})[v.id];
   try{
-   const cur=v.items.map(it=>it.n),names=saved.names&&saved.names[v.id];
+   const names=saved.names&&saved.names[v.id];
    if(Array.isArray(arr)&&Array.isArray(names)){
     const m={};names.forEach((n,i)=>{if(arr[i])m[n]=arr[i]});
-    S.data[v.id]=cur.map(n=>m[n]||blank());
+    S.data[v.id]=v.items.map(it=>pick(m,it));
    }else if(saved.snap){
     const m={};((saved.snap[v.id]&&saved.snap[v.id].rows)||[]).filter(Boolean).forEach(r=>{
      m[r.n]=r.spec?{stock:null,on:true,qty:r.qty==='?'?'':r.qty,by:r.by||''}:{stock:r.stock,on:false,qty:'',by:r.by||''};
     });
-    S.data[v.id]=cur.map(n=>m[n]||blank());
+    S.data[v.id]=v.items.map(it=>pick(m,it));
    }else if(Array.isArray(arr)){S.data[v.id]=arr;}
   }catch(e){if(Array.isArray(arr))S.data[v.id]=arr;} // 單一廠商存檔格式壞掉:只退回照順序,不拖累其他廠商
   // 規則改版當天(2026-12-04):品項若在「這份存檔之後」換了庫存單位或輸入方式(資料上的 chg=改版日),
@@ -513,7 +522,10 @@ function qtyMode(v){ // 這家今天用哪一種量:normal / holiday / two
  if(v&&v.veg){const m=vegMode(v).mode;return (m==='two'||m==='multi')?'two':m==='holiday'?'holiday':'normal';}
  return isWeekendOrRed()?'holiday':'normal';
 }
-function parFor(it,qm){return qm==='two'?(it.parTwo!=null?it.parTwo:it.par*2):(qm==='holiday'&&it.parHoliday)?it.parHoliday:it.par;}
+// 品項在指定星期用另一個常備量(2026-12-24 永和·綠長春:週三點貨補到 30、其他日子補到 18,不看隔天是不是假日)。
+// parDow 有今天這一格就直接用,優先於假日量、兩天量;沒寫的品項照原本的。
+function parDowOf(it,d){const n=it&&it.parDow?it.parDow[(d||today).getDay()]:null;return n!=null?n:null;}
+function parFor(it,qm,d){const w=parDowOf(it,d);if(w!=null)return w;return qm==='two'?(it.parTwo!=null?it.parTwo:it.par*2):(qm==='holiday'&&it.parHoliday)?it.parHoliday:it.par;}
 // 品項自己的兩天量日(2026-12-05 土城·金莎:週四不送貨,週二點的貨要撐週三、週四;店家回覆整家照平日量,只有大陸妹、蘿蔓用兩天量)。
 // 品項寫 twoDow(0=週日)=在這幾個星期點貨時,這一項用兩天量;沒寫=跟著整家當天的量。整家那天本來就是兩天量時不變。
 function itemQm(it,qm,d){return (it&&Array.isArray(it.twoDow)&&it.twoDow.includes((d||today).getDay()))?'two':qm;}
@@ -527,9 +539,13 @@ function calcQty(it,stock,qm){
  if(it.type==='par'){
   const par=parFor(it,qm);
   // kg 品項補到 0.1kg 精度(蒜片常備才 0.3kg,進位到整數會超叫);顆/包/罐類進位到整數
-  if(it.pk){ // 庫存數小單位、叫貨叫整箱(pk=一個叫貨單位有幾個、pu=叫貨單位):缺的量進位成整箱。例:調味水補到 125 包、1 箱=50 包,剩 60 包 → 叫 2 箱
+  if(it.pk){ // 庫存數小單位、叫貨叫整箱(pk=一個叫貨單位有幾個、pu=叫貨單位):缺的量進位成整箱。例:補到 125 包、1 箱=50 包,剩 60 包 → 叫 2 箱(2026-12-24 起永和調味水改數箱,目前沒有品項在用,機制保留)
    const n=Math.max(0,Math.ceil((par-s)/it.pk-1e-9));
    return n>0?{text:n+' '+(it.pu||it.u),order:true}:{text:'不用叫',order:false};
+  }
+  if(it.mul){ // 庫存與叫貨同一個單位、只是湊整(2026-12-24 永和·透明麵包盒:補到 200 個、1 條=100 個,剩 130 個 → 叫 100 個)
+   const n=Math.max(0,Math.ceil((par-s)/it.mul-1e-9))*it.mul;
+   return n>0?{text:n+' '+it.u,order:true}:{text:'不用叫',order:false};
   }
   const step=it.u==='kg'?0.1:1;
   const need=Math.max(0,Math.round(Math.ceil((par-s)/step-1e-9)*step*10)/10);
@@ -935,7 +951,7 @@ function renderVendor(){
    +(chgTag(it)?' <span class="tag t-pend">'+esc(chgTag(it))+'</span>':'') // 換單位/換輸入方式:改版日起提醒 7 天
    +(itemDue(v,it)?'':' <span class="tag t-pend">'+esc(dueDaysText(it))+'才數</span>'); // 今天不用數的品項(在摺疊區裡)
   const parNow=parFor(it,qm);
-  const rule=it.type==='par'?((qm==='two'?'今天兩天量:補到 ':(qm==='holiday'&&it.parHoliday)?'今天假日量:補到 ':Array.isArray(it.days)?'補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
+  const rule=it.type==='par'?((it.parDow?'今天補到 ':qm==='two'?'今天兩天量:補到 ':(qm==='holiday'&&it.parHoliday)?'今天假日量:補到 ':Array.isArray(it.days)?'補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
    :esc(it.rule||'')+(it.type==='trig'&&qm==='two'&&twoOq(it)!==it.oq?' → 今天兩天量:叫 '+esc(twoOq(it)):'')
     +(qm==='holiday'&&holTrig(it)?' → 今天假日量:'+esc(holTrig(it)):'');
   let mid;
