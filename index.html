@@ -143,6 +143,9 @@ h2{font-size:14px;letter-spacing:.12em;color:var(--sub);font-weight:700;margin:6
 .t-pend{background:var(--pend-soft);color:var(--pend)}
 .t-chg{font-size:13px;font-weight:400;color:var(--ink);margin-top:4px} /* 換單位提醒(「12/24 更新,請照紅字單位數」):要看得清楚,13px、不加粗、墨色字 */
 .irule{font-size:13.5px;color:var(--sub);line-height:1.55} /* 規則=輔助行:降級灰字,長文自然折行、不撐版面 */
+/* 庫存數字大得不合理時問一句(2026-12-24;只提醒、不擋):14px、不加粗、墨色字、淡橘底;折行時第二行對齊第一行的字,不縮回 ⚠ 下面 */
+.bigq{font-size:14px;font-weight:400;line-height:1.5;color:var(--ink);background:var(--warn-soft);border-radius:8px;padding:5px 10px 5px 29px;text-indent:-19px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.bigq::before{content:"⚠ ";display:inline-block;width:19px;text-indent:0;color:var(--warn)}
 .row2{display:flex;align-items:center;gap:10px}
 .stock{display:flex;align-items:center;gap:0;border:1.5px solid var(--input-line);border-radius:10px;background:var(--input);overflow:hidden}
 .stock.bad{border-color:var(--accent)} /* 輸入看不懂時整格標紅(UX A5) */
@@ -193,6 +196,7 @@ footer{padding:8px 16px 24px;font-size:11.5px;color:var(--sub);line-height:1.7}
 // type: par=補到滿  trig=碰到設定庫存  spec=特殊(綁定/混搭)
 // th: 觸發門檻(數字,單位=stockUnit或unit)  cmp: 'lt'低於 / 'le'剩  oq: 一次叫的文字
 // parDow: 指定星期用另一個常備量(0=週日;例 {3:30}=週三點貨補到 30)  mul: 叫貨量湊成這個數的倍數、仍用庫存單位寫(1條=100個 → mul:100)
+// big: 這一項「數字大得不合理」的上限(庫存單位;超過就問一句、不擋),沒寫照 bigCap 的算法;只影響提醒,不影響計算
 // chg: 換了庫存單位或輸入方式的日期(當天舊數字清空)  was: 舊品名(改名當天的存檔照舊名對回來)
 const VENDORS_YONGHE=[
  {id:'shen',name:'申崧',days:[1],red:false,note:'點貨日:週一',items:[
@@ -342,10 +346,10 @@ const VENDORS_YONGHE=[
   {n:'透抽',u:'包',type:'trig',th:8,cmp:'lt',oq:'1 袋',rule:'低於8包 → 叫1袋(=5包)'},
   {n:'鮭魚',u:'包',type:'trig',th:8,cmp:'lt',oq:'1 袋',rule:'低於8包 → 叫1袋(=5包)'},
   {n:'提魚',u:'罐',type:'trig',th:0.6,cmp:'lt',oq:'1 包',rule:'低於0.6罐 → 叫1包(=2罐)'},
-  {n:'調味水-海鮮',u:'箱',type:'par',par:2,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
-  {n:'調味水-辣雞',u:'箱',type:'par',par:2.5,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
-  {n:'調味水-切達',u:'箱',type:'par',par:1,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
-  {n:'調味水-白酒',u:'箱',type:'par',par:2,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-海鮮',u:'箱',type:'par',par:2,big:4,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-辣雞',u:'箱',type:'par',par:2.5,big:4.5,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-切達',u:'箱',type:'par',par:1,big:3,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
+  {n:'調味水-白酒',u:'箱',type:'par',par:2,big:4,chg:'2026-12-24',rule:'1箱=50包;半箱填0.5,一次叫整箱'},
   {n:'調味水-素食',u:'包',type:'trig',th:11,cmp:'lt',oq:'1 箱',rule:'低於11包 → 叫1箱(=50包)'},
   {n:'調味水-湯料',u:'包',type:'trig',th:6,cmp:'lt',oq:'1 袋',rule:'低於6包 → 叫1袋(=10包)'},
   {n:'青醬',u:'片',type:'trig',th:9,cmp:'lt',oq:'1 袋',rule:'低於9片 → 叫1袋(=8片)'},
@@ -562,6 +566,38 @@ function calcQty(it,stock,qm){
   return hit?{text:oq,order:true}:{text:'不用叫',order:false};
  }
  return null;
+}
+// ---- 庫存數字大得不合理時問一句(2026-12-24 老闆同意;只提醒、不擋,不影響應叫量、進度、存檔、訊息)----
+// 起因:永和調味水由數「包」改數「箱」,照舊習慣填 80(包)會當成 80 箱、算成不用叫。順便抓多打一個零的手誤。
+// 正式版同一套:web/src/logic/stock-check.ts(兩邊要一起改,測試會逐項對質)
+function unitNums(text,u){ // 文字裡「數字後面緊接這個單位」的數字,例:「叫1箱(=50包)」對單位「包」→ [50];沒有單位就不解析
+ if(!text||!u)return [];
+ const re=new RegExp('(\\d+(?:\\.\\d+)?)\\s*'+String(u).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g');
+ return [...String(text).matchAll(re)].map(m=>Number(m[1]));
+}
+function bigCap(it,v){ // 這一項「大得不合理」的上限(庫存單位);特殊品項回 null
+ if(it.type!=='par'&&it.type!=='trig')return null;
+ if(typeof it.big==='number'&&it.big>0)return it.big; // 品項自己寫了上限就用它(永和調味水四種=補到的量+2 箱:剛由數包改數箱,照舊填包數、只剩幾包時也要問得到)
+ const veg=!!(v&&v.veg);const inRule=unitNums(it.rule,it.u);
+ const ns=[...inRule];let known=true; // ns=規則裡用庫存單位寫的數量;known=叫一次會進多少庫存單位,規則裡看得出來
+ if(it.type==='par'){
+  ns.push(it.par,it.parHoliday,it.parTwo!=null?it.parTwo:veg?it.par*2:null,it.pk,it.mul,...Object.values(it.parDow||{}));
+ }else{
+  ns.push(it.th,it.thHoliday);
+  const same=[it.oq,it.oqHoliday,it.oqTwo].map(q=>String(q||'').match(/^([\d.]+)\s*(.*)$/)).filter(m=>m&&m[2].trim()===it.u);
+  same.forEach(m=>ns.push(Number(m[1])*(veg&&!it.tds&&!it.oqTwo?2:1)));
+  known=same.length>0||inRule.some(x=>x!==it.th&&x!==it.thHoliday);
+ }
+ const ok=ns.filter(x=>typeof x==='number'&&!isNaN(x));
+ if(!ok.length)return null;
+ const n=Math.max(...ok);
+ return Math.round((known?Math.max(n*3,n+10):Math.max(n*10,n+50))*10)/10;
+}
+function bigHint(it,v,stock){ // 超過上限(剛好等於不算)回一句提醒,否則空字串;沒填、看不懂的字、負數不提醒(跟 calcQty 同一套判斷)
+ const t=stock==null?'':String(stock).trim();if(t==='')return '';
+ const s=Number(t);if(isNaN(s)||s<0)return '';
+ const cap=bigCap(it,v);if(cap===null||s<=cap)return '';
+ return it.u?'單位是'+it.u+',確定剩 '+String(s)+' '+it.u+'?':'確定剩 '+String(s)+'?';
 }
 function isOrderDay(v){ // 固定點貨日(2026-08-29 店家確認);見紅休廠商遇紅字日停點
  if(v.red&&todayRedName)return false;
@@ -970,9 +1006,10 @@ function renderVendor(){
   }
   // 數字輸入的品項:單位標在輸入格,名稱旁不重複標(特殊品項單位留名稱旁;「規則待補」沒單位就不顯示,UX B9)
   const nameUnit=it.type==='spec'&&it.u?'<span class="iunit">'+it.u+'</span>':'';
+  const big=bigHint(it,v,st[i].stock); // 數字大得不合理:輸入列下面問一句;沒有提醒時不放任何元素
   // 兩列卡(UX B2):品名一行全寬、輸入+應叫一行,長品名不再折成孤字
   return '<div class="item'+(markOn&&miss.includes(i)?' miss'+(i===S.missAt?' now':''):'')+'"><div class="itop"><div class="row1"><span class="iname"><i class="inum">'+(i+1)+'</i>'+esc(it.n)+'</span>'+nameUnit+'</div>'+
-   '<div class="irow2">'+mid+'</div></div>'+
+   '<div class="irow2">'+mid+'</div></div>'+(big?'<div class="bigq">'+esc(big)+'</div>':'')+
    '<div class="irule">'+tag+(rule?'<span>'+rule+'</span>':'')+pend+'</div></div>';
  };
  // 今天不用數的品項(品項自己的清點日不含今天)收進摺疊區,畫面上只留今天要數的;臨時要叫可以點開照填(編號不變)
@@ -1019,6 +1056,11 @@ function renderVendor(){
    else if(r.invalid){res.className='result order';res.innerHTML='應叫<b style="font-size:13px">請填數字</b>';}
    else if(r.order){res.className='result order';res.innerHTML='應叫<b>'+esc(r.text)+'</b>';}
    else{res.className='result zero';res.innerHTML='應叫<b>0</b>';}
+   // 數字大得不合理的提醒:只插入、改字或移除那一行,不重畫卡片(輸入格不能失去焦點)
+   const card=el.closest('.item');const big=bigHint(it,v,st[i].stock);const old=card.querySelector('.bigq');
+   if(!big){if(old)old.remove();}
+   else if(old)old.textContent=big;
+   else card.querySelector('.itop').insertAdjacentHTML('afterend','<div class="bigq">'+esc(big)+'</div>');
   });
   const p2=vendorProgress(v);const vp=document.getElementById('vprog');if(vp)vp.textContent='已點 '+p2.done+'/'+p2.total; // 打字也要動進度(UX B10)
   if(gate){ // 必填模式:底部按鈕的字與顏色、沒數的卡的橘框,打字當下就跟著變
