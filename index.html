@@ -141,6 +141,7 @@ h2{font-size:14px;letter-spacing:.12em;color:var(--sub);font-weight:700;margin:6
 .t-trig{background:var(--warn-soft);color:var(--warn)}
 .t-spec{background:var(--info-soft);color:var(--info)}
 .t-pend{background:var(--pend-soft);color:var(--pend)}
+.t-chg{font-size:13px;font-weight:400;color:var(--ink);margin-top:4px} /* 換單位提醒(「12/24 更新,請照紅字單位數」):要看得清楚,13px、不加粗、墨色字 */
 .irule{font-size:13.5px;color:var(--sub);line-height:1.55} /* 規則=輔助行:降級灰字,長文自然折行、不撐版面 */
 .row2{display:flex;align-items:center;gap:10px}
 .stock{display:flex;align-items:center;gap:0;border:1.5px solid var(--input-line);border-radius:10px;background:var(--input);overflow:hidden}
@@ -856,7 +857,8 @@ setInterval(()=>{
 },30000);
 // 換單位當天:先前填的數字被清空時,頁面底部提示一句(點一下關閉);被清的品項上另有標籤,該廠商的進度也會退回「尚未點完」
 if(CLEARED.length){
- const b=document.createElement('div');b.id='chgwarn';b.className='newday';b.style.background='var(--warn)';b.style.color='#fff';
+ const b=document.createElement('div');b.id='chgwarn';b.className='newday';b.style.background='var(--warn-soft)';b.style.color='var(--ink)';
+ b.style.boxShadow='inset 0 0 0 1.5px var(--warn),0 4px 16px rgba(0,0,0,.3)';b.style.bottom='calc(96px + env(safe-area-inset-bottom))'; // 淡橘底墨色字(橘底白字在深色模式對比只有 2.39);往上移到底部按鈕上方,不蓋住按鈕
  b.textContent='⚠ 規則更新:'+CLEARED.length+' 項換了數法,先前填的已清空,請重新數('+CLEARED.slice(0,4).join('、')+(CLEARED.length>4?'…':'')+')。點此關閉';
  b.onclick=()=>b.remove();
  document.body.appendChild(b);
@@ -948,7 +950,7 @@ function renderVendor(){
   const qm=itemQm(it,vqm); // 這一項今天用的量(品項有自己的兩天量日時,那幾天用兩天量;2026-12-05)
   const tag=it.type==='par'?'<span class="tag t-par">補到滿</span>':it.type==='trig'?'<span class="tag t-trig">碰到門檻</span>':'<span class="tag t-spec">特殊</span>';
   const pend=(it.pend?' <span class="tag t-pend">'+esc(it.pend)+'</span>':'')
-   +(chgTag(it)?' <span class="tag t-pend">'+esc(chgTag(it))+'</span>':'') // 換單位/換輸入方式:改版日起提醒 7 天
+   +(chgTag(it)?' <span class="tag t-pend t-chg">'+esc(chgTag(it))+'</span>':'') // 換單位/換輸入方式:改版日起提醒 7 天
    +(itemDue(v,it)?'':' <span class="tag t-pend">'+esc(dueDaysText(it))+'才數</span>'); // 今天不用數的品項(在摺疊區裡)
   const parNow=parFor(it,qm);
   const rule=it.type==='par'?((it.parDow?'今天補到 ':qm==='two'?'今天兩天量:補到 ':(qm==='holiday'&&it.parHoliday)?'今天假日量:補到 ':Array.isArray(it.days)?'補到 ':'每天補到 ')+parNow+' '+it.u+(it.rule?'('+esc(it.rule)+')':''))
